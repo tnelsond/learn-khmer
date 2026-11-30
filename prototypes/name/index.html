@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="lib" content="../../village/">
+<title>Prototype 1: Naming the world</title>
+<style>
+/* VOICE: a game's own HUD, quiet. IDEA: the world is grey until you name it. PICTURE: the 3D meadow itself.
+   COLOUR: the meadow's colours; HUD in translucent dark green with warm gold. TYPE: the script big, everything else small.
+   LAYOUT: word count top left, word tiles bottom centre, joystick bottom left, the floating name above what you tapped. */
+@font-face{font-family:"Battambang";src:url(../../village/battambang.ttf) format("truetype");font-display:swap}
+@font-face{font-family:"Noto Sans Lao";src:url(../../village/noto-sans-lao-400.woff2) format("woff2");font-display:swap}
+:root{--kh:"Battambang","Noto Sans Khmer",serif;--ui:system-ui,-apple-system,"Segoe UI",sans-serif;--leaf:rgba(18,34,30,.78);--gold:#e8c477;--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#88a8b8;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}
+.hud{position:fixed;font:600 14px/1.3 var(--ui);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:14px;padding:8px 12px;pointer-events:none}
+#count{top:12px;left:12px}#count b{font-size:20px;color:var(--gold)}
+#langs{position:fixed;top:12px;right:12px;display:flex;gap:6px}
+#langs button,.tile{font:600 18px/1 var(--kh);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:12px;min-width:48px;min-height:44px;padding:6px 12px;cursor:pointer}
+#langs button[aria-pressed=true]{background:var(--gold);color:#1a2a26}
+#tiles{position:fixed;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);display:flex;gap:10px;align-items:center}
+.tile{min-width:64px;min-height:56px;font-size:24px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.tile.held{background:var(--gold);color:#1a2a26;transform:translateY(-4px);box-shadow:0 0 0 3px rgba(255,255,255,.6),0 6px 16px rgba(0,0,0,.3)}
+#me{display:none}#me.show{display:block}
+#hint{top:auto;bottom:calc(84px + var(--sb));left:50%;transform:translateX(-50%);font-weight:500;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s}
+.name{position:fixed;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:rgba(250,244,228,.95);color:#1a2420;border-radius:14px;padding:6px 14px 7px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.28);transition:opacity .35s;white-space:nowrap}
+.name b{display:block;font:600 34px/1.35 var(--kh)}
+.name i{display:block;font:500 13px/1.2 var(--ui);font-style:normal;color:#5a6a64}
+.name.new::after{content:"new";position:absolute;top:-8px;right:-8px;font:700 11px var(--ui);background:var(--gold);color:#1a2a26;border-radius:8px;padding:2px 6px}
+#joy{position:fixed;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(24px + var(--sb));width:120px;height:120px;border-radius:50%;background:rgba(18,34,30,.35);border:1px solid rgba(232,196,119,.3);touch-action:none}
+#joy i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(244,234,210,.55)}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.7);box-shadow:0 0 0 1px rgba(0,0,0,.3);pointer-events:none}
+@media(hover:hover) and (pointer:fine){#joy{display:none}}
+@media(max-width:560px){#tiles{bottom:calc(150px + var(--sb))}#hint{bottom:calc(214px + var(--sb))}}
+</style>
+</head>
+<body>
+<div class="hud" id="count"></div>
+<div id="langs"></div>
+<div id="cross"></div>
+<div class="hud" id="hint">Tap anything to learn its name</div>
+<div id="tiles"><button class="tile" id="big"></button><button class="tile" id="small"></button><button class="tile" id="me"></button></div>
+<div id="joy"><i></i></div>
+<script type="module" src="proto.js"></script>
+</body>
+</html>
