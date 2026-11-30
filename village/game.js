@@ -1207,7 +1207,7 @@ function frame(now) {
   } else {
     const gy = boatState.riding || (boatState.moving && Math.abs(player.x - boat.position.x) < .1) ? boat.position.y + .6 : inside ? inside.floor : groundH(player.x, player.z);
     camY += (gy + EYE - camY) * Math.min(1, dt * 10);
-    const fp = !!inside; if (fp !== lastFp) { lastFp = fp; $('#cross').style.display = fp ? '' : 'none'; }
+    const fp = !!inside || (Math.abs(player.x - T.x) < 3.3 && Math.abs(player.z - T.z) < 3.3); // first person in rooms: houses and the temple if (fp !== lastFp) { lastFp = fp; $('#cross').style.display = fp ? '' : 'none'; }
     hero.g.visible = !fp; hero.g.position.set(player.x, camY - EYE, player.z);
     let dy = player.face - hero.g.rotation.y; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; hero.g.rotation.y += dy * Math.min(1, dt * 12);
     LP.animLimbs(hero, player.moving, dt, heroAnim); player.moving = 0;
@@ -1810,7 +1810,7 @@ function takeGem(d, gem) {
 let looming = null;
 function vision() {
   if (uiOpen) closeAll();
-  showSpirit(T.x - 1, T.z + 1.6);
+  showSpirit(T.x - 1.6, T.z + 1.3);
   nightGoal = .7;
   looming = yakModel(); looming.g.scale.setScalar(11); looming.g.position.set(T.x - 60, T.h - 12, T.z + 10); looming.g.rotation.y = Math.PI / 2; scene.add(looming.g);
   looming.g.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0; } });
@@ -1918,7 +1918,7 @@ function questObjective() {
     if (F['gem' + d.gem]) return ['The gem is yours. Go back outside.', 'Done here', [d.bx, 0]];
     return ['Go deeper.', { croc: 'The Crocodile Cave', forest: 'The Forest Ruins', mount: 'The Mountain', yak: 'The Yak’s Hall' }[A], null];
   }
-  if (!F.awake) return ['The altar stone hums with a voice. Go back to the temple and say the monk’s last word again.', 'A voice in the stone', [T.x - 2.4, T.z]];
+  if (!F.awake) return near(T.x - 2.4, T.z, 8) ? ['Listen…', 'A voice in the stone', null] : ['The altar stone hums with a voice. Go back to the temple and say the monk’s last word again.', 'A voice in the stone', [T.x - 2.4, T.z]];
   if (!F.gem1) return [`Find the Crocodile Cave (<span class="kh">${W.cavePlace}</span>) on the far river bank, south of the boat dock.`, 'The water gem', [GATE.croc.ex, GATE.croc.ez]];
   if (!F.gem2) return [!F.vines ? `Burn away the thorns on the forest gate, south-east past the rice fields, with <span class="kh">${W.fire}</span>.` : `Enter the Forest Ruins (<span class="kh">${W.forest}</span>).`, 'The fire gem', [GATE.forest.ex, GATE.forest.ez]];
   if (!F.gem3) return [!F.cloud ? `A cloud hides the mountain cave north of Mango Village. Blow it away with <span class="kh">${W.wind}</span>.` : `Enter the Mountain (<span class="kh">${W.mountain}</span>).`, 'The wind gem', [GATE.mount.ex, GATE.mount.ez]];
@@ -1971,12 +1971,32 @@ $('#langs').innerHTML = Object.entries(LANGS).map(([k, v]) => `<button class="bt
 $('#langs').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.dataset.l === LANG) return; try { localStorage.setItem('vow-lang', b.dataset.l); } catch (e) { } const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.href; });
 if (hadSave) { $('#start').textContent = 'Continue'; $('#newg').classList.remove('hide'); }
 $('#newg').onclick = () => { try { localStorage.removeItem(SAVE); } catch (e) { } location.reload(); };
+// Skip to Act II: a save with the village story done (all its words and spells, the temple lit), waking
+// beside the altar just before the vision. The quest's own new words are left to learn.
+$('#act2').onclick = () => {
+  const b = $('#act2');
+  if (hadSave && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again: this replaces your saved game'; return; }
+  const s = freshState(), f = s.flags;
+  for (const k of ['met', 'flowers', 'errand', 'fish', 'sok', 'metKru', 'sign', 'kru2', 'crossed', 'door', 'lamps', 'monk', 'ended', 'dinner']) f[k] = 1;
+  const questLines = ['vision', 'monk_sword', 'monk_q1', 'monk_q2', 'monk_q3', 'monk_q4', 'gem1', 'gem2', 'gem3', 'yak_intro', 'yak_night', 'yak_silence', 'yak_end', 'spirit_end'];
+  const words = ids => new Set(ids.flatMap(id => (TALK[id] || []).flatMap(([, l]) => tokens(l).map(t => t.km))));
+  const act1 = words(Object.keys(TALK).filter(k => !questLines.includes(k))), act2 = words(questLines);
+  const newSpells = [EPIC.protect, EPIC.wind, EPIC.open];
+  s.spells = Object.keys(SPELLS).filter(w => !newSpells.includes(w));
+  s.known = [...new Set([...s.spells, ...Object.keys(PLACES), ...Object.keys(VOCAB).filter(w => act1.has(w) || !act2.has(w))])].filter(w => !newSpells.includes(w) && w !== EPIC.sword && w !== EPIC.yak && w !== EPIC.gem);
+  s.visited = Object.keys(PLACES); s.heads = HEADS.map(h => h.word); s.money = 20000; s.boatSide = 'west';
+  s.pos = [T.x + .6, T.z]; s.yaw = Math.PI / 2; s.act2 = 1;
+  try { localStorage.setItem(SAVE, JSON.stringify(s)); } catch (e) { }
+  location.reload();
+};
+if (S.act2 && !F.awake) $('#start').textContent = 'Begin Act II';
 $('#start').onclick = () => {
   unlockAudio(); setTimeout(() => playWord(tr('ខ្ញុំ')), 150);
   $('#title').classList.add('hide'); $('#hud').classList.remove('hide'); started = true;
   if (!isMobile) { $('#joyhint').innerHTML = 'WASD to walk<br>drag to look'; joy.style.display = 'none'; }
   updateHUD(); refreshObjective();
   if (!F.met) setTimeout(() => toast('', 'You wake up on a mat under a house on stilts…'), 400);
+  if (S.act2 && !F.awake) { delete S.act2; toast('', 'Act II. The village story is done: the temple is lit, and you stand at the altar where your grandmother’s word rang out…'); setTimeout(vision, 2200); }
 };
 if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { } }
 if (F.door) sockets.forEach((s, i) => { const c = HEADS[i].color; s.material.color.set(c); s.material.emissive.set(c); });
