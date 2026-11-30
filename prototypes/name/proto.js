@@ -1,88 +1,64 @@
 // Prototype 1: naming the world.
-// Start by making yourself: tap a part of your body to hear its name, then change it.
+// Start by making yourself, like any RPG or Mii maker: tabs for body, skin, face, hair, eyebrows, eyes, nose,
+// mouth and ears, each named in Khmer and spoken; tap a part of yourself to hear its name too.
 // Then third person, on rolling hills you can climb, ringed by stone cliffs. Everything starts grey.
 // Tap a thing: it jiggles, its name appears where you tapped, and it is spoken, every time;
 // every thing with that name gets its colour back. Run, jump, and in the air jump again to open your kite.
-// Speech: the device's own Khmer/Lao voice; PeakSlab recordings when it has none (or it fails),
-// played through one shared <audio> element so phones on silent still play them.
 const LIB = new URL(document.querySelector('meta[name=lib]').content, location.href).href;
 const THREE = await import(LIB + 'three.module.min.js');
 const LP = await import(LIB + 'lowpoly.js');
 const { LANGS } = await import(LIB + 'i18n.js');
+const { WORDS, BODY } = await import('./words.js');
 
 let LANG = 'km'; try { LANG = new URLSearchParams(location.search).get('lang') || localStorage.getItem('proto-lang') || 'km'; } catch (e) { }
 if (!LANGS[LANG]) LANG = 'km';
 const LG = LANGS[LANG];
 document.documentElement.lang = LANG; document.documentElement.style.setProperty('--kh', LG.font);
 const { ROM } = await import(LIB + (LANG === 'lo' ? 'audio-lo.js' : 'audio.js'));
+const { CLIPS } = await import(`./clips-${LANG}.js`);
 const $ = s => document.querySelector(s);
 const rnd = (a, b) => a + Math.random() * (b - a);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = k => k * k * (3 - 2 * k);
-
-// ---------------- words: [Khmer, Lao]
-const WORDS = {
-  tree: ['ដើមឈើ', 'ຕົ້ນໄມ້'], house: ['ផ្ទះ', 'ເຮືອນ'], water: ['ទឹក', 'ນ້ຳ'], chicken: ['មាន់', 'ໄກ່'], stone: ['ថ្ម', 'ຫີນ'],
-  flower: ['ផ្កា', 'ດອກໄມ້'], dog: ['ឆ្កែ', 'ໝາ'], cow: ['គោ', 'ງົວ'], cloud: ['ពពក', 'ເມກ'], sun: ['ព្រះអាទិត្យ', 'ຕາເວັນ'],
-  mountain: ['ភ្នំ', 'ພູ'], boat: ['ទូក', 'ເຮືອ'], bee: ['ឃ្មុំ', 'ເຜິ້ງ'], bear: ['ខ្លាឃ្មុំ', 'ໝີ'], honey: ['ទឹកឃ្មុំ', 'ນ້ຳເຜິ້ງ'],
-  mushroom: ['ផ្សិត', 'ເຫັດ'], chair: ['កៅអី', 'ຕັ່ງ'], door: ['ទ្វារ', 'ປະຕູ'], leaf: ['ស្លឹក', 'ໃບໄມ້'], grass: ['ស្មៅ', 'ຫຍ້າ'],
-  kite: ['ខ្លែង', 'ວ່າວ'], cliff: ['ច្រាំងថ្ម', 'ໜ້າຜາ'], me: ['ខ្ញុំ', 'ຂ້ອຍ'], skin: ['ស្បែក', 'ຜິວ'],
-  // the body
-  head: ['ក្បាល', 'ຫົວ'], face: ['មុខ', 'ໜ້າ'], eye: ['ភ្នែក', 'ຕາ'], ear: ['ត្រចៀក', 'ຫູ'], nose: ['ច្រមុះ', 'ດັງ'], mouth: ['មាត់', 'ປາກ'],
-  hair: ['សក់', 'ຜົມ'], arm: ['ដៃ', 'ແຂນ'], hand: ['ដៃ', 'ມື'], leg: ['ជើង', 'ຂາ'], foot: ['ជើង', 'ຕີນ'], body: ['ខ្លួន', 'ໂຕ'],
-};
-const BODY = ['head', 'face', 'eye', 'ear', 'nose', 'mouth', 'hair', 'arm', 'hand', 'leg', 'foot', 'body'];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = k => k * k * (3 - 2 * k), lerp = (a, b, k) => a + (b - a) * k;
 const word = k => WORDS[k][LANG === 'lo' ? 1 : 0];
 
 // ---------------- speech
-const AU = new Audio(); AU.preload = 'auto'; AU.setAttribute('playsinline', '');
-function wav(s, rate = 16000) {
-  const b = new ArrayBuffer(44 + s.length * 2), v = new DataView(b), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-  w(0, 'RIFF'); v.setUint32(4, 36 + s.length * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, s.length * 2, true);
-  for (let i = 0; i < s.length; i++) v.setInt16(44 + i * 2, clamp(s[i], -1, 1) * 32767, true);
-  return new Blob([b], { type: 'audio/wav' });
-}
-const SILENT = URL.createObjectURL(wav(new Float32Array(800)));
-let unlocked = false;
+// Words are spoken by the device's own text-to-speech, asked for Khmer (or Lao) by language even when the
+// browser doesn't list a matching voice (phones often don't list every installed voice to web pages).
+// tnefar recordings from PeakSlab (bundled as small clips, clips-km.js / clips-lo.js) play only if speech
+// reports an error, or if you choose them: tap the status line to switch (system voice · tnefar).
+const AU = new Audio(); AU.preload = 'auto'; AU.setAttribute('playsinline', ''); AU.setAttribute('webkit-playsinline', '');
+const SILENT = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQQAAAAAAAAA';
+const TTS_LANG = LANG === 'lo' ? 'lo-LA' : 'km-KH', hasTTS = 'speechSynthesis' in window;
+let unlocked = false, voice = null, lastErr = '';
+let mode = 'tts'; try { mode = localStorage.getItem('proto-voice2') || 'tts'; } catch (e) { }
 function unlock() {
   if (unlocked) return; unlocked = true;
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
-  AU.src = SILENT; AU.play().catch(() => { });
-  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { }
+  try { AU.src = SILENT; AU.play().catch(() => { }); } catch (e) { }
 }
-addEventListener('pointerdown', unlock, true); addEventListener('keydown', unlock, true);
-let voice = null;
-function findVoice() { try { voice = speechSynthesis.getVoices().find(v => LG.tts.test(v.lang.replace('_', '-'))) || null; } catch (e) { } voiceStatus(); }
-let recP = null, recState = '';
-function recordings() {
-  if (!recP) { recState = 'loading'; voiceStatus();
-    recP = import(LIB + 'peakaudio.js').then(m => m.peakAudio({ ...LG.peak, sources: ['https://peakslab.org/', LIB] })).then(p => { recState = 'ready'; voiceStatus(); return p; }).catch(e => { console.warn(e); recState = 'none'; voiceStatus(); return null; }); }
-  return recP;
+addEventListener('pointerdown', unlock, true); addEventListener('touchend', unlock, true); addEventListener('keydown', unlock, true);
+function findVoice() { try { voice = speechSynthesis.getVoices().find(v => LG.tts.test(v.lang.replace('_', '-'))) || null; } catch (e) { voice = null; } voiceStatus(); }
+function voiceStatus() {
+  const el = $('#voice'); if (!el) return;
+  el.textContent = (mode === 'tts' && hasTTS ? `🔊 system voice · ${voice ? voice.name : TTS_LANG}` : '🔊 tnefar recordings') + (lastErr ? ' · ' + lastErr : '');
 }
-function voiceStatus() { const el = $('#voice'); if (!el) return; el.textContent = voice ? `🔊 ${voice.name}` : recState === 'ready' ? '🔊 recordings' : recState === 'loading' ? '🔊 loading recordings…' : recState === 'none' ? '🔇 no voice found' : '🔊'; }
-findVoice(); try { speechSynthesis.addEventListener('voiceschanged', findVoice); } catch (e) { }
-setTimeout(() => { if (!voice) recordings(); }, 1500); // no voice on this device: get the recordings ready
-let sayN = 0;
-function say(w) {
-  const n = ++sayN;
-  if (voice) {
-    let started = false;
-    try {
-      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(w); u.voice = voice; u.lang = voice.lang; u.rate = .85;
-      u.onstart = () => started = true; u.onerror = () => { if (!started && n === sayN) playRec(w, n); };
-      speechSynthesis.speak(u);
-      setTimeout(() => { if (!started && n === sayN && !speechSynthesis.speaking) playRec(w, n); }, 1400);
-      return;
-    } catch (e) { }
-  }
-  playRec(w, n);
+if (hasTTS) { findVoice(); try { speechSynthesis.addEventListener('voiceschanged', findVoice); } catch (e) { } }
+function playClip(w) {
+  const c = CLIPS[w]; if (!c) return false;
+  try { AU.pause(); AU.src = 'data:audio/mpeg;base64,' + c; AU.currentTime = 0; const p = AU.play(); if (p) p.catch(e => { lastErr = e.name; voiceStatus(); }); return true; }
+  catch (e) { lastErr = e.name; voiceStatus(); return false; }
 }
-async function playRec(w, n) {
-  const p = await recordings(); if (n !== sayN || !p) return;
-  const s = p.samples(w); if (!s) return;
-  try { if (AU._url) URL.revokeObjectURL(AU._url); AU._url = AU.src = URL.createObjectURL(wav(s)); await AU.play(); } catch (e) { console.warn(e); }
+function speak(w) {
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(w); u.lang = TTS_LANG; if (voice) u.voice = voice; u.rate = .85;
+    u.onstart = () => { if (lastErr) { lastErr = ''; voiceStatus(); } };
+    u.onerror = e => { if (e.error === 'interrupted' || e.error === 'canceled') return; lastErr = 'speech: ' + (e.error || 'error'); voiceStatus(); playClip(w); };
+    speechSynthesis.speak(u);
+  } catch (e) { lastErr = 'speech: ' + e.name; voiceStatus(); playClip(w); }
 }
+function say(w) { unlock(); if (mode === 'tts' && hasTTS) speak(w); else playClip(w); }
+function cycleVoice() { mode = mode === 'tts' ? 'tnefar' : 'tts'; try { localStorage.setItem('proto-voice2', mode); } catch (e) { } lastErr = ''; voiceStatus(); say(word('me')); }
 
 // ---------------- scene: the Bible game's N64 look
 const renderer = new THREE.WebGLRenderer({ antialias: false });
@@ -186,28 +162,94 @@ const kiteShape = c => { const k = new THREE.Group(); const m = new THREE.Mesh(n
 const skyKite = (() => { const k = kiteShape(0xd84a3a); LP.box(.06, 3, .06, 0xe8d8a0, 0, -2.4, 0, k); return thing('kite', k, { at: [22, 26, -30], top: 2.4, hit: 3, hitY: 0 }); })();
 
 // ---------------- you: made in the creator, seen from behind. Plain clothes: better ones are for buying later.
-const SKINS = [0xf0c8a0, 0xd8a878, 0xb88458, 0x9a6a40, 0x7a4e2c, 0x5a3820], HAIRC = [0x14100c, 0x3a2414, 0x6a4424, 0x9a7a50, 0xb0b0a8];
-let me = { shape: 0, height: 1, face: 3, skin: 2, hairStyle: 0, hairC: 0 };
-try { const j = JSON.parse(localStorage.getItem('proto-me')); if (j) me = Object.assign(me, j); } catch (e) { }
+const SKINS = [0xf8dcc0, 0xf0c8a0, 0xe0b088, 0xc89868, 0xb08050, 0x946640, 0x74502e, 0x553820];
+const HAIRC = [0x14100c, 0x3a2414, 0x6a4424, 0x9a6a30, 0xd0a860, 0xb8b4ac, 0x9a3020, 0x2a3060];
+const HEADS = [[1, 1, 1], [1.1, .9, 1], [.9, 1.14, .95], [1.04, 1.12, 1.04], [.94, .94, .94], [1.12, 1, 1.06], [.96, 1.06, 1.08]]; // LP.person's head shapes
+const ME0 = { body: 0, height: .5, build: .5, skin: 3, face: 0, hair: 0, hairC: 0, eye: 0, eyeSize: .5, eyeGap: .5, eyeY: .5, brow: 1, browY: .5, nose: 0, noseSize: .5, noseY: .5, mouth: 1, mouthSize: .5, mouthY: .5, ear: 0, earSize: .5 };
+let me = { ...ME0 };
+try { const j = JSON.parse(localStorage.getItem('proto-me2')); if (j) me = Object.assign(me, j); } catch (e) { }
 const player = { x: 0, z: 4, y: H(0, 4), vy: 0, ground: true, glide: false, yaw: 0, pitch: -.25, face: Math.PI, moving: 0 };
 let hero = null, proxies = [];
 const heroAnim = {}, heroRoot = new THREE.Group(); scene.add(heroRoot);
 const glider = (() => { const k = kiteShape(0xc83a2a); const rim = new THREE.Mesh(new THREE.OctahedronGeometry(1.7, 0), new THREE.MeshLambertMaterial({ color: 0xe8c040, flatShading: true })); rim.scale.set(1, 1.3, .08); rim.position.z = -.03; k.add(rim);
   k.rotation.x = -Math.PI / 2 + .25; for (const s of [-1, 1]) { const st = LP.box(.02, 2.2, .02, 0xe8e0c0, s * .5, -1.1, 0, k); st.rotation.z = s * .25; }
   k.scale.setScalar(.8); const t = thing('kite', k, { at: [0, 2.9, 0], top: .4, parent: heroRoot }); t.root.visible = false; return t; })();
+// the front of LP.person's head (a six-sided double pyramid): how far forward its face is at a height y
+function surf(y) { const r = y >= 0 ? lerp(.29, .02, y / .305) : y >= -.16 ? lerp(.29, .24, -y / .16) : lerp(.24, .06, (-y - .16) / .14); return r * .866; }
+const DARK = 0x1a1010, LIPS = 0x7a3028;
+const lam = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
+const bas = c => new THREE.MeshBasicMaterial({ color: c });
+function face(head, sk) {
+  const F = new THREE.Group(); head.add(F);
+  const add = (geo, mat, x, y, z, p = F) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); return m; };
+  // eyes
+  const es = lerp(.7, 1.4, me.eyeSize), eg = lerp(.065, .115, me.eyeGap), ey = lerp(-.03, .09, me.eyeY), ez = surf(ey) + .006;
+  for (const s of [-1, 1]) {
+    const E = new THREE.Group(); E.position.set(s * eg, ey, ez); E.scale.setScalar(es); F.add(E);
+    if (me.eye === 0) add(new THREE.OctahedronGeometry(.042, 0), lam(DARK), 0, 0, 0, E);
+    if (me.eye === 1) add(new THREE.OctahedronGeometry(.045, 0), lam(DARK), 0, 0, 0, E).scale.set(1.7, .65, .5);
+    if (me.eye === 2) { add(new THREE.CircleGeometry(.05, 8), bas(0xf4f0e8), 0, 0, 0, E); add(new THREE.CircleGeometry(.026, 6), bas(DARK), 0, 0, .003, E); }
+    if (me.eye === 3) add(new THREE.BoxGeometry(.085, .014, .01), bas(DARK), 0, 0, 0, E).rotation.z = s * .08;
+    if (me.eye === 4) { add(new THREE.CircleGeometry(.06, 8), bas(0xf4f0e8), 0, 0, 0, E); add(new THREE.CircleGeometry(.038, 8), bas(0x2a1a14), 0, -.004, .003, E); add(new THREE.CircleGeometry(.012, 5), bas(0xffffff), .012, .012, .006, E); }
+    // eyebrows
+    const by = ey + lerp(.05, .11, me.browY), bz = surf(by) + .008, bc = me.hair === 2 ? 0x2a1a10 : HAIRC[me.hairC];
+    if (me.brow === 1) add(new THREE.BoxGeometry(.08, .012, .012), bas(bc), s * eg, by, bz);
+    if (me.brow === 2) add(new THREE.BoxGeometry(.09, .028, .014), bas(bc), s * eg, by, bz);
+    if (me.brow === 3) add(new THREE.BoxGeometry(.09, .026, .014), bas(bc), s * eg, by, bz).rotation.z = -s * .32;
+    if (me.brow === 4) { const a = add(new THREE.TorusGeometry(.045, .008, 3, 6, Math.PI * .8), bas(bc), s * eg, by - .03, bz); a.rotation.z = Math.PI * .1; }
+  }
+  // nose
+  const ns = lerp(.7, 1.45, me.noseSize), ny = lerp(-.12, 0, me.noseY), nz = surf(ny), nc = new THREE.Color(sk).multiplyScalar(.86).getHex();
+  let n;
+  if (me.nose === 0) { n = add(new THREE.ConeGeometry(.045, .11, 3), lam(nc), 0, ny, nz); n.rotation.x = -.3; }
+  if (me.nose === 1) { n = add(new THREE.ConeGeometry(.065, .15, 3), lam(nc), 0, ny, nz); n.rotation.x = -.3; }
+  if (me.nose === 2) n = add(new THREE.SphereGeometry(.036, 6, 4), lam(nc), 0, ny, nz + .005);
+  if (me.nose === 3) { n = add(new THREE.ConeGeometry(.04, .2, 4), lam(nc), 0, ny + .02, nz); n.rotation.x = -.25; }
+  n.scale.setScalar(ns);
+  // mouth
+  const ms = lerp(.7, 1.4, me.mouthSize), my = lerp(-.2, -.09, me.mouthY), mz = surf(my) + .006;
+  const M = new THREE.Group(); M.position.set(0, my, mz); M.scale.setScalar(ms); F.add(M);
+  if (me.mouth === 0) add(new THREE.BoxGeometry(.1, .02, .012), bas(LIPS), 0, 0, 0, M);
+  if (me.mouth === 1) add(new THREE.TorusGeometry(.045, .011, 3, 7, Math.PI), bas(LIPS), 0, .02, 0, M).rotation.z = Math.PI;
+  if (me.mouth === 2) { add(new THREE.CircleGeometry(.042, 7), bas(0x3a1010), 0, 0, 0, M).scale.y = .7; add(new THREE.CircleGeometry(.022, 6), bas(0xc05050), 0, -.01, .002, M).scale.y = .6; }
+  if (me.mouth === 3) add(new THREE.BoxGeometry(.05, .018, .012), bas(LIPS), 0, 0, 0, M);
+  if (me.mouth === 4) add(new THREE.TorusGeometry(.045, .011, 3, 7, Math.PI), bas(LIPS), 0, -.025, 0, M);
+  // ears: three flat triangles each
+  const er = lerp(.7, 1.5, me.earSize), eg2 = new THREE.BufferGeometry();
+  const P = me.ear === 0 ? [0, 0, 0, 0, .07, -.01, .05, .05, -.03, 0, 0, 0, .05, .05, -.03, .055, -.02, -.03, 0, 0, 0, .055, -.02, -.03, .015, -.07, -.01]
+    : [0, 0, 0, 0, .06, -.01, .07, .13, -.05, 0, 0, 0, .07, .13, -.05, .05, -.02, -.03, 0, 0, 0, .05, -.02, -.03, .01, -.065, -.01];
+  eg2.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); eg2.computeVertexNormals();
+  const em = lam(new THREE.Color(sk).multiplyScalar(.95).getHex(), { side: THREE.DoubleSide });
+  for (const s of [-1, 1]) { const e = add(eg2, em, s * .262, -.01, -.02); e.scale.set(s * er, er, er); }
+  return { eg, ey, ez, ny, nz, my, mz, by: ey + lerp(.05, .11, me.browY) };
+}
+function hairOn(head) {
+  if (me.hair === 2) return;
+  const m = lam(HAIRC[me.hairC]), add = (geo, x, y, z) => { const h = new THREE.Mesh(geo, m); h.position.set(x, y, z); head.add(h); return h; };
+  const cap = add(new THREE.SphereGeometry(.31, 6, 2, 0, Math.PI * 2, 0, Math.PI * .5), 0, .03, -.04); cap.rotation.x = -.6;
+  if (me.hair === 1) add(new THREE.CapsuleGeometry(.2, .4, 2, 6), 0, -.22, -.15);
+  if (me.hair === 3) add(new THREE.SphereGeometry(.13, 6, 4), 0, .25, -.2);
+  if (me.hair === 4) for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, c = add(new THREE.ConeGeometry(.07, .2, 4), Math.sin(a) * .16, .28, Math.cos(a) * .13 - .06); c.rotation.set(Math.cos(a) * .6, 0, -Math.sin(a) * .6); }
+  if (me.hair === 5) add(new THREE.CylinderGeometry(.31, .34, .32, 7, 1, true, Math.PI * .32, Math.PI * 1.36), 0, -.08, -.02).material = lam(HAIRC[me.hairC], { side: THREE.DoubleSide });
+  if (me.hair === 6) { const p = add(new THREE.CapsuleGeometry(.07, .3, 2, 5), 0, .02, -.33); p.rotation.x = .5; }
+}
+let faceInfo = null;
 function buildHero() {
   if (hero) heroRoot.remove(hero.g);
-  hero = LP.person({ female: me.shape === 1, scale: [.9, 1, 1.1][me.height], top: 0xe8e0d0, bottom: 0x3a4a5a, skin: SKINS[me.skin], hair: me.hairStyle === 2 ? undefined : HAIRC[me.hairC], longHair: me.hairStyle === 1, face: me.face });
+  const sk0 = SKINS[me.skin];
+  hero = LP.person({ female: me.body === 1, scale: lerp(.88, 1.12, me.height), top: 0xe8e0d0, bottom: 0x3a4a5a, skin: sk0, face: me.face });
+  hero.b.scale.x *= lerp(.84, 1.2, me.build); hero.b.scale.z *= lerp(.9, 1.15, me.build);
+  for (const c of [...hero.head.children]) { const t = c.geometry && c.geometry.type; if (t === 'BoxGeometry' || t === 'OctahedronGeometry' || t === 'ConeGeometry') hero.head.remove(c); }
   heroRoot.add(hero.g);
-  const sk = new THREE.Color(SKINS[me.skin]).lerp(new THREE.Color(0xffe2c4), .2).getHex();
-  for (const s of [-1, 1]) LP.ball(.07, sk, s * .285, -.02, -.01, hero.head, 5, 4).scale.set(.5, 1, .8);
+  const sk = new THREE.Color(sk0).lerp(new THREE.Color(0xffe2c4), .2).getHex();
+  faceInfo = face(hero.head, sk); hairOn(hero.head);
   // tap targets on each part of the body
-  proxies = []; const d = me.shape === 1 ? .12 : 0;
+  proxies = []; const d = me.body === 1 ? .12 : 0, f = faceInfo;
   const add = (part, parent, x, y, z, r, sy = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), PROXY); m.position.set(x, y, z); m.scale.y = sy; m.userData.part = part; parent.add(m); proxies.push(m); };
   add('head', hero.head, 0, -.02, -.12, .25); add('face', hero.head, 0, -.06, .04, .19);
-  for (const s of [-1, 1]) { add('eye', hero.head, s * .09, .035, .25, .075); add('ear', hero.head, s * .3, -.02, 0, .09); }
-  add('nose', hero.head, 0, -.06, .28, .04); add('mouth', hero.head, 0, -.15, .26, .065);
-  if (me.hairStyle !== 2) add('hair', hero.head, 0, .25, -.02, .23);
+  for (const s of [-1, 1]) { add('eye', hero.head, s * f.eg, f.ey, f.ez + .02, .055 * lerp(.8, 1.3, me.eyeSize)); add('ear', hero.head, s * .3, -.01, -.03, .085 * lerp(.8, 1.4, me.earSize)); if (me.brow) add('brow', hero.head, s * f.eg, f.by, surf(f.by) + .02, .04); }
+  add('nose', hero.head, 0, f.ny, f.nz + .03, .04 * lerp(.8, 1.3, me.noseSize)); add('mouth', hero.head, 0, f.my, f.mz + .02, .055);
+  if (me.hair !== 2) add('hair', hero.head, 0, .25, -.02, .23);
   for (const a of hero.arms) { add('arm', a, 0, -.24, 0, .12, 1.8); add('hand', a, 0, -.58, 0, .09); }
   for (const l of hero.legs) add('leg', l, 0, -.2, 0, .14, 1.6);
   for (const k of hero.knees) { add('leg', k, 0, -.14, 0, .11, 1.4); add('foot', k, 0, -.37, .06, .1); }
@@ -244,7 +286,7 @@ function tapPart(hit) {
   const k = hit.part, w = word(k), first = !known.has(k);
   heroJig = 1; showName(w, hit.obj, new THREE.Vector3(), first); say(w);
   if (first) { known.add(k); updateCount(); }
-  if (making) choosePart(k, true);
+  if (making) selectTab(PART_TAB[k], false);
 }
 function jiggle(t) { t.jig = 1; }
 let heroJig = 0;
@@ -281,47 +323,93 @@ function updateCount() {
 let hintT = 0;
 function hint(s, force) { const h = $('#hint'); if (s) { h.textContent = s; h.style.opacity = 1; hintT = 6; } else if (hintT <= 0 || force) { h.style.opacity = 0; hintT = 0; } }
 
-// ---------------- the character creator: tap a part of yourself, hear its name, change it
-let making = false, makeYaw = 0, makeFocus = 'body';
-const OPTS = {
-  hair: [['hairStyle', 3], ['hairC', HAIRC]],
-  head: [['face', 7]], face: [['face', 7]], eye: [['face', 7]], ear: [['face', 7]], nose: [['face', 7]], mouth: [['face', 7]],
-  body: [['shape', 2], ['height', 3]],
-  arm: [['skin', SKINS]], hand: [['skin', SKINS]], leg: [['skin', SKINS]], foot: [['skin', SKINS]],
+// ---------------- the character creator, like any RPG or Mii maker
+// Tabs: each a word for a part of you, spoken when you tap it. Pictures of the choices, sliders for size
+// and place, a dice for a surprise. Tap a part of yourself to jump to its tab and hear its name.
+let making = false, makeYaw = 0, tab = 'body';
+const svg = (inner, vb = '0 0 48 32') => `<svg viewBox="${vb}" aria-hidden="true">${inner}</svg>`;
+const PICS = {
+  body: i => svg(i ? '<circle cx="24" cy="6" r="4"/><path d="M18 12h12l-3 8 4 10H17l4-10z"/>' : '<circle cx="24" cy="6" r="4"/><path d="M16 12h16l-2 18H18z"/>'),
+  face: i => { const [sx, sy] = HEADS[i]; const p = [[0, -1], [.87, -.5], [.87, .5], [0, 1], [-.87, .5], [-.87, -.5]].map(([x, y]) => `${24 + x * 11 * sx},${16 + y * 13 * sy}`).join(' '); return svg(`<polygon points="${p}" fill="none" stroke-width="2.5"/>`); },
+  hair: i => svg('<circle cx="24" cy="18" r="9" fill="none" stroke-width="2"/>' + ['<path d="M15 16a9 9 0 0 1 18 0z"/>', '<path d="M15 16a9 9 0 0 1 18 0v12h-3V18H18v10h-3z"/>', '', '<path d="M15 16a9 9 0 0 1 18 0z"/><circle cx="24" cy="5" r="4"/>', '<path d="M15 16l2-8 3 5 4-8 4 8 3-5 2 8z"/>', '<path d="M15 16a9 9 0 0 1 18 0v8h-3v-6H18v6h-3z"/>', '<path d="M15 16a9 9 0 0 1 18 0z"/><path d="M31 12q8 4 6 14l-3-1q1-7-4-10z"/>'][i]),
+  brow: i => svg(['<path d="M8 16h12M28 16h12" stroke-width="1" stroke-dasharray="2 3"/>', '<path d="M8 16h12M28 16h12" stroke-width="2"/>', '<path d="M8 16h12M28 16h12" stroke-width="5"/>', '<path d="M8 13l12 5M28 18l12-5" stroke-width="4"/>', '<path d="M8 19q6-7 12 0M28 19q6-7 12 0" fill="none" stroke-width="2.5"/>'][i]),
+  eye: i => svg([0, 1].map(k => { const x = 14 + k * 20; return ['<circle cx="X" cy="16" r="2.5"/>', '<ellipse cx="X" cy="16" rx="6" ry="2.2"/>', '<circle cx="X" cy="16" r="5" fill="none" stroke-width="1.6"/><circle cx="X" cy="16" r="2.4"/>', '<path d="MA 16h10" stroke-width="2"/>', '<circle cx="X" cy="16" r="6.5" fill="none" stroke-width="1.6"/><circle cx="X" cy="17" r="4"/><circle cx="B" cy="14.5" r="1.3" fill="#1a2a26"/>'][i].replace(/X/g, x).replace('A', x - 5).replace('B', x + 1.5); }).join('')),
+  nose: i => svg(['<path d="M24 9l-5 13h10z"/>', '<path d="M24 5l-8 19h16z"/>', '<circle cx="24" cy="17" r="5"/>', '<path d="M24 3l-4 22h8z"/>'][i]),
+  mouth: i => svg(['<path d="M14 16h20" stroke-width="3"/>', '<path d="M14 12q10 12 20 0" fill="none" stroke-width="3"/>', '<ellipse cx="24" cy="16" rx="8" ry="5"/>', '<path d="M19 16h10" stroke-width="3"/>', '<path d="M14 20q10-12 20 0" fill="none" stroke-width="3"/>'][i]),
+  ear: i => svg(i ? '<path d="M20 26q-4-6 0-12l10-10-2 12q4 8-4 12z"/>' : '<path d="M20 26q-6-10 0-18q10-2 10 8q0 8-6 10z"/>'),
 };
-const num = n => String(n).replace(/\d/g, d => LG.digits[d]);
-function choosePart(k, focus) {
-  makeFocus = k;
-  const p = $('#mopts'); p.innerHTML = '';
+const SL = { up: '<path d="M24 4v24M17 11l7-7 7 7M17 21l7 7 7-7" fill="none" stroke-width="3"/>', size: '<path d="M10 22l12-12M10 12v10h10M38 10L26 22M38 20V10H28" fill="none" stroke-width="3"/>', wide: '<path d="M6 16h36M13 9l-7 7 7 7M35 9l7 7-7 7" fill="none" stroke-width="3"/>', tall: '<path d="M24 3v26M17 10l7-7 7 7M17 22l7 7 7-7" fill="none" stroke-width="3"/>', build: '<path d="M8 16h32M14 10l-6 6 6 6M34 10l6 6-6 6" fill="none" stroke-width="3"/>' };
+const TABS = {
+  body: [['styles', 'body', 2], ['slider', 'height', 'tall'], ['slider', 'build', 'build']],
+  skin: [['swatch', 'skin', SKINS]],
+  face: [['styles', 'face', 7]],
+  hair: [['styles', 'hair', 7], ['swatch', 'hairC', HAIRC]],
+  brow: [['styles', 'brow', 5], ['slider', 'browY', 'up']],
+  eye: [['styles', 'eye', 5], ['slider', 'eyeSize', 'size'], ['slider', 'eyeGap', 'wide'], ['slider', 'eyeY', 'up']],
+  nose: [['styles', 'nose', 4], ['slider', 'noseSize', 'size'], ['slider', 'noseY', 'up']],
+  mouth: [['styles', 'mouth', 5], ['slider', 'mouthSize', 'size'], ['slider', 'mouthY', 'up']],
+  ear: [['styles', 'ear', 2], ['slider', 'earSize', 'size']],
+};
+const PART_TAB = { head: 'face', face: 'face', eye: 'eye', brow: 'brow', ear: 'ear', nose: 'nose', mouth: 'mouth', hair: 'hair', arm: 'skin', hand: 'skin', leg: 'body', foot: 'body', body: 'body' };
+const HEADISH = new Set(['face', 'hair', 'brow', 'eye', 'nose', 'mouth', 'ear']);
+const saveMe = () => { try { localStorage.setItem('proto-me2', JSON.stringify(me)); } catch (e) { } };
+let rebuildQ = false;
+const rebuild = () => { if (rebuildQ) return; rebuildQ = true; requestAnimationFrame(() => { rebuildQ = false; buildHero(); saveMe(); }); };
+$('#mtabs').innerHTML = Object.keys(TABS).map(k => `<button class="tab" data-t="${k}" lang="${LANG}">${word(k)}</button>`).join('');
+$('#mtabs').querySelectorAll('.tab').forEach(b => b.onpointerdown = e => { e.stopPropagation(); selectTab(b.dataset.t, true); });
+function selectTab(k, speakIt) {
+  tab = k; if (speakIt) { say(word(k)); learnBody(k); }
+  $('#mtabs').querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === k));
+  $('#mtabs').querySelector(`[data-t="${k}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const mw = $('#mword'); mw.textContent = word(k); mw.onpointerdown = e => { e.stopPropagation(); say(word(k)); heroJig = 1; };
-  for (const [field, vals] of OPTS[k] || []) {
-    const row = document.createElement('div'); row.className = 'orow';
-    if (field === 'skin') { const lab = document.createElement('button'); lab.className = 'olab'; lab.lang = LANG; lab.textContent = word('skin'); lab.onpointerdown = e => { e.stopPropagation(); say(word('skin')); }; row.appendChild(lab); }
-    const n = typeof vals === 'number' ? vals : vals.length;
-    for (let i = 0; i < n; i++) {
-      const b = document.createElement('button'); b.className = 'opt' + (me[field] === i ? ' on' : '');
-      if (typeof vals === 'number') { b.textContent = num(i + 1); b.lang = LANG; }
-      else { b.classList.add('sw'); b.style.background = '#' + vals[i].toString(16).padStart(6, '0'); b.setAttribute('aria-label', field + ' ' + (i + 1)); }
-      b.onpointerdown = e => { e.stopPropagation(); me[field] = i; buildHero(); choosePart(k); heroJig = 1; if (typeof vals === 'number') say(LG.numWords(i + 1)); else if (field === 'skin') say(word('skin')); else say(word(k)); try { localStorage.setItem('proto-me', JSON.stringify(me)); } catch (x) { } };
-      row.appendChild(b);
+  const box = $('#mopts'); box.innerHTML = '';
+  for (const [type, field, arg] of TABS[k]) {
+    const row = document.createElement('div'); row.className = 'orow ' + type;
+    if (type === 'styles') for (let i = 0; i < arg; i++) {
+      const b = document.createElement('button'); b.className = 'opt pic' + (me[field] === i ? ' on' : ''); b.innerHTML = PICS[k](i); b.setAttribute('aria-label', `${k} ${i + 1}`);
+      b.onpointerdown = e => { e.stopPropagation(); me[field] = i; rebuild(); heroJig = 1; row.querySelectorAll('.opt').forEach((o, j) => o.classList.toggle('on', j === i)); }; row.appendChild(b);
     }
-    p.appendChild(row);
+    if (type === 'swatch') {
+      if (field === 'hairC') { const lab = document.createElement('button'); lab.className = 'olab'; lab.lang = LANG; lab.textContent = word('colour'); lab.onpointerdown = e => { e.stopPropagation(); say(word('colour')); }; row.appendChild(lab); }
+      arg.forEach((c, i) => { const b = document.createElement('button'); b.className = 'opt sw' + (me[field] === i ? ' on' : ''); b.style.background = '#' + c.toString(16).padStart(6, '0'); b.setAttribute('aria-label', `${field} ${i + 1}`);
+        b.onpointerdown = e => { e.stopPropagation(); me[field] = i; rebuild(); heroJig = 1; row.querySelectorAll('.opt').forEach((o, j) => o.classList.toggle('on', j === i)); }; row.appendChild(b); });
+    }
+    if (type === 'slider') {
+      row.innerHTML = `<span class="slic" ${arg === 'tall' ? `lang="${LANG}"` : ''}>${svg(SL[arg])}</span><input type="range" min="0" max="1" step="0.01" value="${me[field]}" aria-label="${field}">`;
+      if (arg === 'tall') row.querySelector('.slic').onpointerdown = e => { e.stopPropagation(); say(word('tall')); };
+      const r = row.querySelector('input'); r.addEventListener('pointerdown', e => e.stopPropagation()); r.addEventListener('input', () => { me[field] = +r.value; rebuild(); });
+    }
+    box.appendChild(row);
   }
 }
+function learnBody(k) { if (!known.has(k)) { known.add(k); updateCount(); } }
 function openMaker() {
   making = true; document.body.classList.add('making'); makeYaw = 0;
   player.x = 0; player.z = 4; player.y = H(0, 4); glide(false);
   for (const c of cards) c.life = 0;
-  choosePart('body'); updateCount();
+  selectTab(tab, false); updateCount();
 }
 function closeMaker() {
-  making = false; document.body.classList.remove('making');
-  try { localStorage.setItem('proto-me', JSON.stringify(me)); } catch (e) { }
-  player.face = Math.PI; player.yaw = 0; hint('Tap anything to learn its name');
+  making = false; document.body.classList.remove('making'); camera.clearViewOffset();
+  saveMe(); player.face = Math.PI; player.yaw = 0; hint('Tap anything to learn its name');
 }
 $('#mdone').onpointerdown = e => { e.stopPropagation(); closeMaker(); };
+$('#mdice').onpointerdown = e => { e.stopPropagation();
+  const r = n => Math.floor(Math.random() * n);
+  Object.assign(me, { body: r(2), height: Math.random(), build: Math.random(), skin: r(SKINS.length), face: r(7), hair: r(7), hairC: r(HAIRC.length), eye: r(5), eyeSize: Math.random(), eyeGap: Math.random(), eyeY: Math.random(), brow: r(5), browY: Math.random(), nose: r(4), noseSize: Math.random(), noseY: Math.random(), mouth: r(5), mouthSize: Math.random(), mouthY: Math.random(), ear: r(2), earSize: Math.random() });
+  buildHero(); saveMe(); heroJig = 1; say(word('me')); selectTab(tab, false); };
 $('#mebtn').onpointerdown = e => { e.stopPropagation(); say(word('me')); openMaker(); };
 $('#mebtn').textContent = word('me');
+$('#voice').onpointerdown = e => { e.stopPropagation(); cycleVoice(); };
+// where the character sits on screen beside the creator's panels
+function makerCamera(dt) {
+  const hs = lerp(.88, 1.12, me.height) * (me.body ? 1 : 1.1), headish = HEADISH.has(tab), land = innerWidth > innerHeight;
+  const ty = player.y + (headish ? 1.8 + (me.body ? .12 : 0) : 1.0) * hs, D = (headish ? 1.25 : 3.6) * (land ? 1 : 1.55);
+  camera.position.lerp(v3.set(player.x, ty + .05, player.z + D), Math.min(1, dt * 6)); camera.lookAt(player.x, ty, player.z);
+  const W = innerWidth, Hh = innerHeight, tabsW = land ? 96 : 0, panelW = land ? Math.min(W * .46, 460) : 0;
+  const cx = land ? (tabsW + (W - panelW)) / 2 : W / 2, cy = land ? Hh / 2 : Hh * .25;
+  camera.setViewOffset(W, Hh, W / 2 - cx, Hh / 2 - cy, W, Hh);
+}
 
 // ---------------- language
 $('#langs').innerHTML = Object.entries(LANGS).map(([k, v]) => `<button data-l="${k}" aria-pressed="${k === LANG}" style="font-family:${v.font}">${v.name}</button>`).join('');
@@ -395,10 +483,8 @@ function frame(now) {
   if (heroJig > 0) { heroJig = Math.max(0, heroJig - dt * 1.8); const w = Math.sin((1 - heroJig) * 22) * heroJig; hero.g.scale.set(1 - w * .06, 1 + w * .1, 1 - w * .06); } else hero.g.scale.set(1, 1, 1);
   if (glider.root.visible) glider.obj.rotation.z = Math.sin(T * 1.7) * .06;
   // camera: behind on a boom; in the creator, in front, closer to the face when a face part is chosen
-  if (making) {
-    const headish = ['head', 'face', 'eye', 'ear', 'nose', 'mouth', 'hair'].includes(makeFocus), hs = [.9, 1, 1.1][me.height] * (me.shape ? 1 : 1.1), ty = player.y + (headish ? 1.82 + (me.shape ? .12 : 0) : 1.0) * hs, D = headish ? 1.3 : 3.4;
-    camera.position.lerp(v3.set(player.x, ty + .1, player.z + D), Math.min(1, dt * 6)); camera.lookAt(player.x, ty, player.z);
-  } else {
+  if (making) makerCamera(dt);
+  else {
     const p = clamp(player.pitch, -1.1, .6), hx = player.x, hy = player.y + 1.6, hz = player.z;
     const D = 6.5, bx = Math.sin(player.yaw) * Math.cos(p), bz = Math.cos(player.yaw) * Math.cos(p), by = -Math.sin(p);
     let cx = hx + bx * D, cy = hy + by * D, cz = hz + bz * D; cy = Math.max(cy, H(cx, cz) + .5);
@@ -425,7 +511,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 updateCount(); voiceStatus();
-let hadMe = false; try { hadMe = !!localStorage.getItem('proto-me'); } catch (e) { }
+let hadMe = false; try { hadMe = !!localStorage.getItem('proto-me2'); } catch (e) { }
 if (!hadMe) openMaker(); else hint('Tap anything to learn its name');
 requestAnimationFrame(frame);
-window.__proto = { camera, things, tap, pick, known, player, byWord, say, jump, H, openMaker, closeMaker, choosePart, me, get making() { return making; }, get voice() { return voice; }, get recState() { return recState; }, proxies: () => proxies, CRAG, HILL, glider };
+window.__proto = { camera, things, tap, pick, known, player, byWord, say, jump, H, openMaker, closeMaker, selectTab, get me() { return me; }, get tab() { return tab; }, cycleVoice, get mode() { return mode; }, CLIPS, get voice() { return voice; }, get making() { return making; }, proxies: () => proxies, CRAG, HILL, glider };

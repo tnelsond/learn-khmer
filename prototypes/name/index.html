@@ -18,20 +18,36 @@ canvas{display:block}
 .hud{position:fixed;font:600 14px/1.3 var(--ui);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:14px;padding:8px 12px;pointer-events:none}
 #tl{position:fixed;top:12px;left:12px;display:flex;gap:8px;align-items:center}#tl .hud{position:static}#count b{font-size:20px;color:var(--gold)}
 #mebtn{font:600 18px/1 var(--kh);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:12px;min-height:44px;padding:6px 12px;cursor:pointer}
-#voice{top:auto;bottom:calc(6px + var(--sb));right:12px;left:auto;font:500 11px var(--ui);padding:3px 8px;opacity:.75;max-width:50vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#voice{top:auto;bottom:calc(6px + var(--sb));right:12px;left:auto;font:500 12px var(--ui);padding:6px 10px;opacity:.85;pointer-events:auto;cursor:pointer;z-index:3;max-width:50vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #maker{display:none}
-body.making #maker{display:block}body.making #joy,body.making #jump,body.making #tl,body.making #hint{display:none}
-.mtop{position:fixed;top:12px;left:12px;right:82px;display:flex;gap:10px;align-items:center;font:600 14px/1.3 var(--ui);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:14px;padding:8px 12px}
-.mtop b{color:var(--gold);font-size:18px;margin-left:auto;white-space:nowrap}
-#mpanel{position:fixed;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);width:min(94vw,520px);background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:18px;padding:10px 12px;display:flex;gap:12px;align-items:center}
-#mword{font:600 30px/1.3 var(--kh);color:var(--gold);background:none;border:0;padding:0 4px;min-width:64px;cursor:pointer}
-#mopts{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
-.orow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.opt{min-width:44px;min-height:44px;border-radius:12px;border:2px solid rgba(244,234,210,.3);background:rgba(255,255,255,.08);color:#f4ead2;font:600 20px/1 var(--kh);cursor:pointer}
-.opt.sw{width:44px;padding:0}.opt.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+body.making #voice{top:12px;bottom:auto;left:12px;right:auto;max-width:calc(100vw - 170px)}
+body.making #maker{display:block}body.making #joy,body.making #jump,body.making #tl,body.making #hint,body.making #langs{display:none}
+#mtabs{position:fixed;left:0;right:0;top:50%;display:flex;gap:6px;overflow-x:auto;padding:6px 10px;scrollbar-width:none;touch-action:pan-x}
+#mtabs::-webkit-scrollbar{display:none}
+.tab{flex:none;font:600 19px/1.3 var(--kh);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:14px;min-height:48px;padding:6px 14px;cursor:pointer}
+.tab.on{background:var(--gold);color:#1a2a26;border-color:var(--gold)}
+#mpanel{position:fixed;left:0;right:0;bottom:0;top:calc(50% + 66px);background:rgba(18,34,30,.92);border-top:1px solid rgba(232,196,119,.35);border-radius:20px 20px 0 0;padding:10px 14px calc(14px + var(--sb));overflow-y:auto;touch-action:pan-y}
+.mhead{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+#mword{font:600 32px/1.35 var(--kh);color:var(--gold);background:none;border:0;padding:0;cursor:pointer}
+#mcount{margin-left:auto;font:600 13px var(--ui);color:rgba(244,234,210,.7)}
+#mopts{display:flex;flex-direction:column;gap:10px}
+.orow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.opt{min-width:48px;min-height:48px;border-radius:12px;border:2px solid rgba(244,234,210,.25);background:rgba(255,255,255,.07);color:#f4ead2;cursor:pointer;padding:4px;display:grid;place-items:center}
+.opt.pic{width:64px;height:48px}.opt svg{width:48px;height:32px;fill:currentColor;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.opt.sw{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;padding:0}
+.opt.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold);color:var(--gold)}
 .olab{font:600 18px/1 var(--kh);color:#f4ead2;background:none;border:0;cursor:pointer;min-height:44px;padding:0 4px}
-#mdone{position:fixed;top:12px;right:12px;width:56px;height:56px;border-radius:50%;border:0;background:var(--gold);color:#1a2a26;font:700 26px var(--ui);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
-body.making #langs{display:none}
+.orow.slider{flex-wrap:nowrap;gap:10px}.slic{flex:none;width:44px;height:36px;display:grid;place-items:center;color:var(--gold)}.slic svg{width:36px;height:24px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.orow input[type=range]{flex:1;min-width:0;height:44px;accent-color:#e8c477}
+#mdone,#mdice{position:fixed;top:12px;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);font:700 24px var(--ui)}
+#mdone{right:12px;background:var(--gold);color:#1a2a26}#mdice{right:78px;background:var(--leaf);border:1px solid rgba(232,196,119,.45)}
+@media (orientation:landscape){
+  #mtabs{top:0;bottom:0;left:0;right:auto;width:96px;flex-direction:column;overflow-y:auto;overflow-x:hidden;padding:10px 8px;touch-action:pan-y}
+  .tab{width:100%;padding:6px 4px;font-size:17px}
+  #mpanel{top:0;left:auto;width:min(46vw,460px);border-radius:20px 0 0 20px;border-top:0;border-left:1px solid rgba(232,196,119,.35);padding:76px 14px 14px}
+  #mdone{right:12px}#mdice{right:78px}
+  body.making #voice{top:auto;bottom:8px;left:auto;right:12px;max-width:40vw}
+}
 #langs{position:fixed;top:12px;right:12px;display:flex;gap:6px}
 #langs button{font:600 18px/1 var(--kh);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:12px;min-width:48px;min-height:44px;padding:6px 12px;cursor:pointer}
 #langs button[aria-pressed=true]{background:var(--gold);color:#1a2a26}
@@ -56,9 +72,9 @@ body.making #langs{display:none}
 <button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button>
 <div id="joy"><i></i></div>
 <div id="maker">
-  <div class="mtop"><span>Tap your body to learn the words</span><b id="mcount"></b></div>
-  <div id="mpanel"><button id="mword"></button><div id="mopts"></div></div>
-  <button id="mdone" aria-label="Done">✓</button>
+  <div id="mtabs" role="tablist"></div>
+  <div id="mpanel"><div class="mhead"><button id="mword"></button><span id="mcount"></span></div><div id="mopts"></div></div>
+  <button id="mdice" aria-label="Surprise me">🎲</button><button id="mdone" aria-label="Done">✓</button>
 </div>
 <script type="module" src="proto.js"></script>
 </body>
