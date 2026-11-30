@@ -161,6 +161,12 @@ for (const [x, z, s] of [[9, -2, 1], [9.6, -1.4, .7], [8.6, -1, .5]]) { const m 
 const kiteShape = c => { const k = new THREE.Group(); const m = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), new THREE.MeshLambertMaterial({ color: c, flatShading: true })); m.scale.set(1, 1.3, .12); k.add(m); return k; };
 const skyKite = (() => { const k = kiteShape(0xd84a3a); LP.box(.06, 3, .06, 0xe8d8a0, 0, -2.4, 0, k); return thing('kite', k, { at: [22, 26, -30], top: 2.4, hit: 3, hitY: 0 }); })();
 
+// a horse to ride
+const horseLP = LP.animal('horse');
+const horse = thing('horse', horseLP.g, { at: [7, 3], r: .9, top: 2.4 }); horse.root.rotation.y = -2.2;
+const horseAnim = {};
+const SADDLE = 1.72;
+
 // ---------------- you: made in the creator, seen from behind. Plain clothes: better ones are for buying later.
 const SKINS = [0xf8dcc0, 0xf0c8a0, 0xe0b088, 0xc89868, 0xb08050, 0x946640, 0x74502e, 0x553820];
 const HAIRC = [0x14100c, 0x3a2414, 0x6a4424, 0x9a6a30, 0xd0a860, 0xb8b4ac, 0x9a3020, 0x2a3060];
@@ -168,7 +174,7 @@ const HEADS = [[1, 1, 1], [1.1, .9, 1], [.9, 1.14, .95], [1.04, 1.12, 1.04], [.9
 const ME0 = { body: 0, height: .5, build: .5, skin: 3, face: 0, hair: 0, hairC: 0, eye: 0, eyeSize: .5, eyeGap: .5, eyeY: .5, brow: 1, browY: .5, nose: 0, noseSize: .5, noseY: .5, mouth: 1, mouthSize: .5, mouthY: .5, ear: 0, earSize: .5 };
 let me = { ...ME0 };
 try { const j = JSON.parse(localStorage.getItem('proto-me2')); if (j) me = Object.assign(me, j); } catch (e) { }
-const player = { x: 0, z: 4, y: H(0, 4), vy: 0, ground: true, glide: false, yaw: 0, pitch: -.25, face: Math.PI, moving: 0 };
+const player = { x: 0, z: 4, y: H(0, 4), vy: 0, ground: true, glide: false, ride: null, yaw: 0, pitch: -.25, face: Math.PI, moving: 0 };
 let hero = null, proxies = [];
 const heroAnim = {}, heroRoot = new THREE.Group(); scene.add(heroRoot);
 const glider = (() => { const k = kiteShape(0xc83a2a); const rim = new THREE.Mesh(new THREE.OctahedronGeometry(1.7, 0), new THREE.MeshLambertMaterial({ color: 0xe8c040, flatShading: true })); rim.scale.set(1, 1.3, .08); rim.position.z = -.03; k.add(rim);
@@ -256,7 +262,7 @@ function buildHero() {
   add('body', hero.b, 0, 1.15 + d, 0, .3, 1.5);
 }
 buildHero();
-const SPEED = 10, JUMP = 9, GRAV = 22;
+const SPEED = 10, JUMP = 9, GRAV = 22, GALLOP = 18, HORSE_JUMP = 10;
 
 // ---------------- tapping: jiggle, name, say
 const known = new Set();
@@ -284,7 +290,7 @@ function tap(hit) {
 }
 function tapPart(hit) {
   const k = hit.part, w = word(k), first = !known.has(k);
-  heroJig = 1; showName(w, hit.obj, new THREE.Vector3(), first); say(w);
+  showName(w, hit.obj, new THREE.Vector3(), first); say(w);
   if (first) { known.add(k); updateCount(); }
   if (making) selectTab(PART_TAB[k], false);
 }
@@ -361,18 +367,18 @@ function selectTab(k, speakIt) {
   tab = k; if (speakIt) { say(word(k)); learnBody(k); }
   $('#mtabs').querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === k));
   $('#mtabs').querySelector(`[data-t="${k}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const mw = $('#mword'); mw.textContent = word(k); mw.onpointerdown = e => { e.stopPropagation(); say(word(k)); heroJig = 1; };
+  const mw = $('#mword'); mw.textContent = word(k); mw.onpointerdown = e => { e.stopPropagation(); say(word(k)); };
   const box = $('#mopts'); box.innerHTML = '';
   for (const [type, field, arg] of TABS[k]) {
     const row = document.createElement('div'); row.className = 'orow ' + type;
     if (type === 'styles') for (let i = 0; i < arg; i++) {
       const b = document.createElement('button'); b.className = 'opt pic' + (me[field] === i ? ' on' : ''); b.innerHTML = PICS[k](i); b.setAttribute('aria-label', `${k} ${i + 1}`);
-      b.onpointerdown = e => { e.stopPropagation(); me[field] = i; rebuild(); heroJig = 1; row.querySelectorAll('.opt').forEach((o, j) => o.classList.toggle('on', j === i)); }; row.appendChild(b);
+      b.onpointerdown = e => { e.stopPropagation(); me[field] = i; rebuild(); row.querySelectorAll('.opt').forEach((o, j) => o.classList.toggle('on', j === i)); }; row.appendChild(b);
     }
     if (type === 'swatch') {
       if (field === 'hairC') { const lab = document.createElement('button'); lab.className = 'olab'; lab.lang = LANG; lab.textContent = word('colour'); lab.onpointerdown = e => { e.stopPropagation(); say(word('colour')); }; row.appendChild(lab); }
       arg.forEach((c, i) => { const b = document.createElement('button'); b.className = 'opt sw' + (me[field] === i ? ' on' : ''); b.style.background = '#' + c.toString(16).padStart(6, '0'); b.setAttribute('aria-label', `${field} ${i + 1}`);
-        b.onpointerdown = e => { e.stopPropagation(); me[field] = i; rebuild(); heroJig = 1; row.querySelectorAll('.opt').forEach((o, j) => o.classList.toggle('on', j === i)); }; row.appendChild(b); });
+        b.onpointerdown = e => { e.stopPropagation(); me[field] = i; rebuild(); row.querySelectorAll('.opt').forEach((o, j) => o.classList.toggle('on', j === i)); }; row.appendChild(b); });
     }
     if (type === 'slider') {
       row.innerHTML = `<span class="slic" ${arg === 'tall' ? `lang="${LANG}"` : ''}>${svg(SL[arg])}</span><input type="range" min="0" max="1" step="0.01" value="${me[field]}" aria-label="${field}">`;
@@ -397,7 +403,7 @@ $('#mdone').onpointerdown = e => { e.stopPropagation(); closeMaker(); };
 $('#mdice').onpointerdown = e => { e.stopPropagation();
   const r = n => Math.floor(Math.random() * n);
   Object.assign(me, { body: r(2), height: Math.random(), build: Math.random(), skin: r(SKINS.length), face: r(7), hair: r(7), hairC: r(HAIRC.length), eye: r(5), eyeSize: Math.random(), eyeGap: Math.random(), eyeY: Math.random(), brow: r(5), browY: Math.random(), nose: r(4), noseSize: Math.random(), noseY: Math.random(), mouth: r(5), mouthSize: Math.random(), mouthY: Math.random(), ear: r(2), earSize: Math.random() });
-  buildHero(); saveMe(); heroJig = 1; say(word('me')); selectTab(tab, false); };
+  buildHero(); saveMe(); say(word('me')); selectTab(tab, false); };
 $('#mebtn').onpointerdown = e => { e.stopPropagation(); say(word('me')); openMaker(); };
 $('#mebtn').textContent = word('me');
 $('#voice').onpointerdown = e => { e.stopPropagation(); cycleVoice(); };
@@ -429,9 +435,32 @@ function moveJoy(e) { const r = joy.getBoundingClientRect(); let x = (e.clientX 
 $('#jump').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); jump(); });
 let glideHinted = false;
 function jump() {
+  if (player.ride) { if (player.ground) { player.vy = HORSE_JUMP; player.ground = false; } return; }
   if (player.ground) { player.vy = JUMP; player.ground = false; if (!glideHinted) { glideHinted = true; setTimeout(() => !player.ground && hint('Jump again in the air to open your kite'), 250); } return; }
   glide(!player.glide);
 }
+function mount() {
+  if (player.ride) { // get down beside the horse
+    const h = player.ride; player.ride = null; say(word('getoff'));
+    const a = h.root.rotation.y + Math.PI / 2; let x = player.x + Math.sin(a) * 1.4, z = player.z + Math.cos(a) * 1.4;
+    if (blocked(x, z, player.y)) { x = player.x - Math.sin(a) * 1.4; z = player.z - Math.cos(a) * 1.4; }
+    player.x = x; player.z = z; player.y = floorAt(x, z, player.y + 1); hero.g.position.set(0, 0, 0); hero.g.rotation.set(0, 0, 0); rideBtn();
+    return;
+  }
+  if (dist2(horse) > 3.2) return;
+  say(word('ride')); glide(false); player.ride = horse; player.x = horse.root.position.x; player.z = horse.root.position.z; player.face = horse.root.rotation.y;
+  if (!known.has('horse')) { known.add('horse'); for (const o of byWord.horse) o.fade = .001; updateCount(); }
+  rideBtn();
+}
+const dist2 = t => Math.hypot(t.root.position.x - player.x, t.root.position.z - player.z);
+let rideShown = null;
+function rideBtn() {
+  const show = !making && (player.ride || dist2(horse) < 3.2), k = player.ride ? 'getoff' : 'ride', key = show ? k : '';
+  if (key === rideShown) return; rideShown = key;
+  const b = $('#ride'); b.classList.toggle('show', !!show); b.textContent = show ? word(k) : '';
+}
+$('#ride').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); mount(); });
+addEventListener('keydown', e => { if (e.code === 'KeyE' && !making) mount(); });
 function glide(on) { player.glide = on; glider.root.visible = on; if (on) { player.vy = Math.max(player.vy, -1); hint('', true); } }
 const looks = new Map();
 renderer.domElement.addEventListener('pointerdown', e => { looks.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 }); renderer.domElement.setPointerCapture(e.pointerId); });
@@ -449,7 +478,8 @@ function floorAt(x, z, y) {
   return f;
 }
 function blocked(x, z, y) {
-  for (const c of circles) { if (c === boat) continue; const p = c.root.position; if (Math.hypot(x - p.x, z - p.z) < c.r + .3) { if (c.stand != null && y >= p.y + c.stand - .35) continue; return true; } }
+  const me_r = player.ride ? .8 : .3;
+  for (const c of circles) { if (c === boat || c === player.ride) continue; const p = c.root.position; if (Math.hypot(x - p.x, z - p.z) < c.r + me_r) { if (c.stand != null && y >= p.y + c.stand - .35) continue; return true; } }
   const a = Math.atan2(z - CRAG.z, x - CRAG.x); if (Math.hypot(x - CRAG.x, z - CRAG.z) < cragR(a) + .35 && y < CRAG.top - .5) return true;
   return Math.hypot(x, z) > ringR(Math.atan2(z, x)) - 1;
 }
@@ -464,7 +494,7 @@ function frame(now) {
   const l = making ? 0 : Math.hypot(mx, mz);
   // run (or glide)
   let dx = 0, dz = 0;
-  if (l > .05) { const sp = (player.glide ? 12 : SPEED) * Math.min(1, l) / l * dt, c = Math.cos(player.yaw), s = Math.sin(player.yaw); dx = (mx * c + mz * s) * sp; dz = (-mx * s + mz * c) * sp; player.face = Math.atan2(dx, dz); player.moving = Math.min(1, l) * 1.5; }
+  if (l > .05) { const sp = (player.ride ? GALLOP : player.glide ? 12 : SPEED) * Math.min(1, l) / l * dt, c = Math.cos(player.yaw), s = Math.sin(player.yaw); dx = (mx * c + mz * s) * sp; dz = (-mx * s + mz * c) * sp; player.face = Math.atan2(dx, dz); player.moving = Math.min(1, l) * 1.5; }
   else if (player.glide) { dx = Math.sin(player.face) * 8 * dt; dz = Math.cos(player.face) * 8 * dt; }
   if (dx || dz) for (let i = 0; i < 3; i++) { const sx = dx / 3, sz = dz / 3; if (!blocked(player.x + sx, player.z, player.y)) player.x += sx; if (!blocked(player.x, player.z + sz, player.y)) player.z += sz; }
   // jump, fall, glide
@@ -473,20 +503,28 @@ function frame(now) {
   const fl = floorAt(player.x, player.z, player.y);
   if (player.y <= fl) { player.y = fl; player.vy = 0; player.ground = true; if (player.glide) glide(false); }
   else if (player.y - fl > .25) player.ground = false;
+  // the horse under you, or standing where you left it
+  if (player.ride) {
+    const h = player.ride; h.root.position.set(player.x, player.y, player.z);
+    let ry = player.face - h.root.rotation.y; while (ry > Math.PI) ry -= 2 * Math.PI; while (ry < -Math.PI) ry += 2 * Math.PI; h.root.rotation.y += ry * Math.min(1, dt * 8);
+    LP.animLimbs(horseLP, player.ground ? clamp(player.moving, 0, 1.5) * 1.3 : 0, dt, horseAnim);
+    if (!player.ground) horseLP.legs.forEach((g, i) => g.rotation.x = i < 2 ? -.6 : .6);
+  } else LP.animLimbs(horseLP, 0, dt, horseAnim);
+  rideBtn();
   // the hero
-  heroRoot.position.set(player.x, player.y, player.z);
+  heroRoot.position.set(player.x, player.y + (player.ride ? SADDLE - .82 * lerp(.88, 1.12, me.height) * (me.body ? 1 : 1.1) : 0), player.z);
   const faceTo = making ? makeYaw : player.face;
   let dy = faceTo - heroRoot.rotation.y; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI; heroRoot.rotation.y += dy * Math.min(1, dt * 14);
-  LP.animLimbs(hero, player.ground ? player.moving : 0, dt, heroAnim); player.moving = 0;
+  if (player.ride) { heroRoot.rotation.y = player.ride.root.rotation.y; hero.legs.forEach((g, i) => { g.rotation.x = -1.2; g.rotation.z = (i ? -1 : 1) * .45; }); hero.knees.forEach(k => k.rotation.x = 1.3); hero.arms.forEach(a => a.rotation.x = -.7); hero.g.position.y = Math.abs(Math.sin(T * 9)) * .06 * Math.min(1, player.moving); player.moving = 0; }
+  else { hero.legs.forEach(g => g.rotation.z = 0); LP.animLimbs(hero, player.ground ? player.moving : 0, dt, heroAnim); player.moving = 0; }
   if (player.glide) { hero.arms.forEach(a => a.rotation.x = -2.9); hero.legs.forEach((g, i) => g.rotation.x = Math.sin(T * 3 + i * 3) * .2); }
   else if (!player.ground) { hero.legs.forEach((g, i) => g.rotation.x = i ? -.5 : .6); hero.arms.forEach(a => a.rotation.x = -1); }
-  if (heroJig > 0) { heroJig = Math.max(0, heroJig - dt * 1.8); const w = Math.sin((1 - heroJig) * 22) * heroJig; hero.g.scale.set(1 - w * .06, 1 + w * .1, 1 - w * .06); } else hero.g.scale.set(1, 1, 1);
   if (glider.root.visible) glider.obj.rotation.z = Math.sin(T * 1.7) * .06;
   // camera: behind on a boom; in the creator, in front, closer to the face when a face part is chosen
   if (making) makerCamera(dt);
   else {
-    const p = clamp(player.pitch, -1.1, .6), hx = player.x, hy = player.y + 1.6, hz = player.z;
-    const D = 6.5, bx = Math.sin(player.yaw) * Math.cos(p), bz = Math.cos(player.yaw) * Math.cos(p), by = -Math.sin(p);
+    const p = clamp(player.pitch, -1.1, .6), hx = player.x, hy = player.y + (player.ride ? 2.6 : 1.6), hz = player.z;
+    const D = player.ride ? 8.5 : 6.5, bx = Math.sin(player.yaw) * Math.cos(p), bz = Math.cos(player.yaw) * Math.cos(p), by = -Math.sin(p);
     let cx = hx + bx * D, cy = hy + by * D, cz = hz + bz * D; cy = Math.max(cy, H(cx, cz) + .5);
     camera.position.set(cx, cy, cz); camera.lookAt(hx, hy + .2, hz);
   }
@@ -495,7 +533,7 @@ function frame(now) {
     if (t.fade) { t.fade = Math.min(1, t.fade + dt * 1.6); paint(t, t.fade); if (t.fade >= 1) t.fade = 0; }
     if (t.still) continue;
     let sx = t.base.x, sy = t.base.y, sz = t.base.z;
-    if (t.jig > 0) { t.jig = Math.max(0, t.jig - dt * 1.7); const j = t.jig, w = Math.sin((1 - t.jig) * 22) * j; sy *= 1 + w * .22; sx *= 1 - w * .12; sz *= 1 - w * .12; t.root.rotation.z = Math.sin((1 - t.jig) * 17) * j * .1; } else if (t.root.rotation.z) t.root.rotation.z = 0;
+    if (t.jig > 0) { t.jig = Math.max(0, t.jig - dt * 1.7); const j = t.jig, w = Math.sin((1 - t.jig) * 22) * j; sy *= 1 + w * .09; sx *= 1 - w * .05; sz *= 1 - w * .05; t.root.rotation.z = Math.sin((1 - t.jig) * 17) * j * .035; } else if (t.root.rotation.z) t.root.rotation.z = 0;
     t.root.scale.set(sx, sy, sz);
   }
   // little lives
@@ -514,4 +552,4 @@ updateCount(); voiceStatus();
 let hadMe = false; try { hadMe = !!localStorage.getItem('proto-me2'); } catch (e) { }
 if (!hadMe) openMaker(); else hint('Tap anything to learn its name');
 requestAnimationFrame(frame);
-window.__proto = { camera, things, tap, pick, known, player, byWord, say, jump, H, openMaker, closeMaker, selectTab, get me() { return me; }, get tab() { return tab; }, cycleVoice, get mode() { return mode; }, CLIPS, get voice() { return voice; }, get making() { return making; }, proxies: () => proxies, CRAG, HILL, glider };
+window.__proto = { horse, mount, get ride() { return player.ride; }, camera, things, tap, pick, known, player, byWord, say, jump, H, openMaker, closeMaker, selectTab, get me() { return me; }, get tab() { return tab; }, cycleVoice, get mode() { return mode; }, CLIPS, get voice() { return voice; }, get making() { return making; }, proxies: () => proxies, CRAG, HILL, glider };

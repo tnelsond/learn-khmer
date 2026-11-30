@@ -52,6 +52,9 @@ body.making #maker{display:block}body.making #joy,body.making #jump,body.making 
 #langs button{font:600 18px/1 var(--kh);color:#f4ead2;background:var(--leaf);border:1px solid rgba(232,196,119,.35);border-radius:12px;min-width:48px;min-height:44px;padding:6px 12px;cursor:pointer}
 #langs button[aria-pressed=true]{background:var(--gold);color:#1a2a26}
 #jump{position:fixed;right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(30px + var(--sb));width:78px;height:78px;border-radius:50%;background:var(--leaf);border:1px solid rgba(232,196,119,.45);display:grid;place-items:center;cursor:pointer;touch-action:none}
+#ride{position:fixed;right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(120px + var(--sb));min-width:78px;height:56px;border-radius:28px;background:var(--gold);color:#1a2a26;border:0;font:600 24px/1 var(--kh);padding:0 16px;cursor:pointer;display:none;box-shadow:0 4px 14px rgba(0,0,0,.3);touch-action:none}#ride.show{display:block}
+@media(hover:hover) and (pointer:fine){#ride{bottom:calc(24px + var(--sb))}}
+body.making #ride{display:none}
 #jump svg{width:34px;height:34px;fill:none;stroke:var(--gold);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}#jump:active{transform:scale(.93)}
 #hint{top:auto;bottom:calc(20px + var(--sb));left:50%;transform:translateX(-50%);font-weight:500;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;transition:opacity .4s}
 .name{position:fixed;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:rgba(250,244,228,.95);color:#1a2420;border-radius:14px;padding:6px 14px 7px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.28);transition:opacity .35s;white-space:nowrap}
@@ -69,6 +72,7 @@ body.making #maker{display:block}body.making #joy,body.making #jump,body.making 
 <div class="hud" id="voice"></div>
 <div id="langs"></div>
 <div class="hud" id="hint">Tap anything to learn its name</div>
+<button id="ride"></button>
 <button id="jump" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button>
 <div id="joy"><i></i></div>
 <div id="maker">
