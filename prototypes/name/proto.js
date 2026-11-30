@@ -10,7 +10,7 @@ const LP = await import(LIB + 'lowpoly.js');
 const { LANGS } = await import(LIB + 'i18n.js');
 const { WORDS, BODY } = await import('./words.js');
 
-let LANG = 'km'; try { LANG = new URLSearchParams(location.search).get('lang') || localStorage.getItem('proto-lang') || 'km'; } catch (e) { }
+let LANG = 'km'; // Khmer first; Lao later (i18n and clips-lo.js are ready for it)
 if (!LANGS[LANG]) LANG = 'km';
 const LG = LANGS[LANG];
 document.documentElement.lang = LANG; document.documentElement.style.setProperty('--kh', LG.font);
@@ -79,7 +79,8 @@ const HILL = [-14, -40, 16, 9]; // a big round hill: x, z, height, spread
 const rawH = (x, z) => 2.6 * Math.sin(x * .045 + 1) * Math.cos(z * .05) + 1.5 * Math.sin(x * .11 + z * .07) + .6 * Math.sin(x * .23 - z * .19)
   + HILL[2] * Math.exp(-((x - HILL[0]) ** 2 + (z - HILL[1]) ** 2) / (2 * HILL[3] ** 2)) + Math.max(0, Math.hypot(x, z) - 50) * .25;
 const POND = [7, -13], FLAT = [[POND[0], POND[1], 4.5, rawH(...POND) - .9], [0, 4, 3, rawH(0, 4)], [-9, -14, 3.5, rawH(-9, -14)], [-8, 16, 3.2, rawH(-8, 16)]];
-function H(x, z) { let h = rawH(x, z); for (const [px, pz, r, lvl] of FLAT) { const k = smooth(clamp((Math.hypot(x - px, z - pz) - r) / 7, 0, 1)); h = lvl + (h - lvl) * k; } return h; }
+function H(x, z) { let h = rawH(x, z); for (const [px, pz, r, lvl] of FLAT) { const k = smooth(clamp((Math.hypot(x - px, z - pz) - r) / 7, 0, 1)); h = lvl + (h - lvl) * k; }
+  const d = Math.abs(x - (28 + 6 * Math.sin(z * .05))); if (d < 5) h -= 2.2 * smooth(1 - d / 5); return h; }
 const WATER_Y = FLAT[0][3] + .55;
 // the ring of cliffs at the edge, and a flat-topped crag beside the big hill
 const ringR = a => 63 + 3 * Math.sin(a * 5) + 1.6 * Math.sin(a * 11 + 1) + .8 * Math.sin(a * 23);
@@ -128,7 +129,7 @@ thing('sun', LP.glowOrb(0xfff0b0, 9), { at: [70, 95, -200], top: 12 });
 for (const [x, y, z] of [[-30, 44, -80], [25, 50, -100], [60, 42, -60], [-70, 48, -40]]) thing('cloud', LP.cloud(), { at: [x, y, z], top: 6 });
 // the pond in its hollow, and a boat on it
 const pond = thing('water', new THREE.Mesh(new THREE.CircleGeometry(6.5, 20).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3a8aa8, map: Object.assign(LP.waterTex.clone(), { needsUpdate: true }) })), { at: [POND[0], WATER_Y, POND[1]], still: true, top: .5 });
-pond.obj.material.map.repeat.set(4, 4); circles.push({ root: { position: new THREE.Vector3(POND[0], 0, POND[1]) }, r: 4.6 });
+pond.obj.material.map.repeat.set(4, 4); circles.push({ root: { position: new THREE.Vector3(POND[0], WATER_Y, POND[1]) }, r: 4.6, h: .4 });
 const boat = (() => { const b = new THREE.Group(); LP.box(.9, .3, 2.6, 0x7a4a24, 0, .15, 0, b); for (const s of [-1, 1]) LP.box(.1, .3, 2.6, 0x6a3a1a, s * .45, .35, 0, b); return thing('boat', b, { at: [8, WATER_Y - .05, -12], top: .8, hit: 1.3 }); })();
 // a stilt house
 { const h = new THREE.Group(); for (const [x, z] of [[-2, -1.6], [2, -1.6], [-2, 1.6], [2, 1.6]]) LP.box(.22, 2.4, .22, 0x6a4a2a, x, 1.2, z, h);
@@ -138,7 +139,7 @@ const boat = (() => { const b = new THREE.Group(); LP.box(.9, .3, 2.6, 0x7a4a24,
   thing('house', h, { at: [-9, -14], r: 3, top: 7 }); }
 // trees; a great honey tree with its bear and honey pot
 const tree = (x, z, s = 1) => { const t = new THREE.Group(); LP.cyl(.25 * s, .35 * s, 3 * s, 0x6a4a2a, 0, 1.5 * s, 0, t, 6); for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6 * s - i * .2, 0), new THREE.MeshLambertMaterial({ color: 0x4a8a3a, flatShading: true })); c.position.set(rnd(-.5, .5) * s, (3.4 + i * .9) * s, rnd(-.5, .5) * s); t.add(c); } return thing('tree', t, { at: [x, z], r: .5 * s, top: 6 * s }); };
-for (const [x, z, s] of [[-16, -6, 1.2], [14, -22, 1], [-3, -26, 1.4], [18, 6, 1.1], [-22, 12, 1.3], [26, -8, .9], [-28, -20, 1.2], [8, 26, 1], [30, 18, 1.3], [-34, -2, 1.1], [12, 38, 1.2], [-14, 34, 1], [36, -28, 1.4], [-40, 24, 1.2], [24, 34, .9], [-6, 44, 1.3], [-20, -46, 1.1], [-8, -36, .9], [44, 6, 1.2], [-48, 8, 1]]) tree(x, z, s);
+for (const [x, z, s] of [[-16, -6, 1.2], [14, -22, 1], [-3, -26, 1.4], [18, 6, 1.1], [-22, 12, 1.3], [26, -8, .9], [-28, -20, 1.2], [8, 26, 1], [30, 18, 1.3], [-34, -2, 1.1], [12, 38, 1.2], [-14, 34, 1], [36, -28, 1.4], [-40, 24, 1.2], [24, 34, .9], [-6, 44, 1.3], [-20, -46, 1.1], [-8, -36, .9], [44, 6, 1.2], [-48, 8, 1]]) if (Math.abs(x - (28 + 6 * Math.sin(z * .05))) > 5.5) tree(x, z, s);
 { const big = tree(-15, 6, 2); LP.box(.9, 1.1, .3, 0x1a1008, 0, 2.6, .66, big.obj); }
 { const b = LP.animal('bear'); b.g.rotation.y = -.6; thing('bear', b.g, { at: [-12.6, 8.2], r: .7, top: 1.6 }); }
 { const p = new THREE.Group(); LP.cyl(.32, .26, .55, 0xc89a5a, 0, .28, 0, p, 9); LP.cyl(.22, .3, .1, 0xd8aa6a, 0, .6, 0, p, 9); thing('honey', p, { at: [-11.3, 9.4], top: .9, hit: .5 }); }
@@ -166,6 +167,185 @@ const horseLP = LP.animal('horse');
 const horse = thing('horse', horseLP.g, { at: [7, 3], r: .9, top: 2.4 }); horse.root.rotation.y = -2.2;
 const horseAnim = {};
 const SADDLE = 1.72;
+
+// ---------------- the stream and its bridge (for poohsticks)
+const sx = z => 28 + 6 * Math.sin(z * .05);           // where the stream runs, north to south
+const wy = z => H(sx(z), z) + .5;                      // its water level
+const FLOW = 1.7;                                      // m/s, towards +z
+{ const pos = [], idx = [], uv = []; let n = 0;
+  for (let z = -66; z <= 66; z += 2) { const c = sx(z), y = wy(z); pos.push(c - 3, y, z, c + 3, y, z); uv.push(0, z / 6, 1, z / 6); if (n) idx.push(n * 2 - 2, n * 2, n * 2 - 1, n * 2 - 1, n * 2, n * 2 + 1); n++; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const t = LP.waterTex.clone(); t.needsUpdate = true;
+  var stream = thing('water', new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x3a8aa8, map: t, transparent: true, opacity: .9, side: THREE.DoubleSide })), { at: [0, 0, 0], still: true }); }
+const BR = { x0: sx(0) - 5.2, x1: sx(0) + 5.2, z0: -1.3, z1: 1.3 };
+const deckY = x => { const t = clamp((x - BR.x0) / (BR.x1 - BR.x0), 0, 1); return lerp(H(BR.x0, 0), H(BR.x1, 0), t) + .25 + 1.1 * Math.sin(Math.PI * t); };
+const bridge = (() => { const g = new THREE.Group(), W = 0x8a5a2a;
+  for (let i = 0; i <= 13; i++) { const x = BR.x0 + (BR.x1 - BR.x0) * i / 13, y = deckY(x); const p = LP.box(.78, .14, 2.6, W, x, y - .07, 0, g); p.rotation.z = Math.atan2(deckY(x + .4) - deckY(x - .4), .8); }
+  for (const z of [-1.25, 1.25]) for (let i = 0; i <= 6; i++) { const x = BR.x0 + .3 + (BR.x1 - BR.x0 - .6) * i / 6; LP.box(.1, .9, .1, 0x6a4020, x, deckY(x) + .45, z, g); if (i) { const xa = BR.x0 + .3 + (BR.x1 - BR.x0 - .6) * (i - 1) / 6, ya = deckY(xa) + .85, yb = deckY(x) + .85, r = LP.box(Math.hypot(x - xa, yb - ya) + .1, .08, .08, 0x6a4020, (x + xa) / 2, (ya + yb) / 2, z, g); r.rotation.z = Math.atan2(yb - ya, x - xa); } }
+  return thing('bridge', g, { at: [0, 0, 0], still: true, top: 2 }); })();
+const onBridge = (x, z) => x > BR.x0 && x < BR.x1 && z > BR.z0 && z < BR.z1;
+// a mango tree
+const mangoTree = (() => { const t = new THREE.Group(); LP.cyl(.3, .42, 3.2, 0x6a4a2a, 0, 1.6, 0, t, 6); for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9 - i * .25, 0), new THREE.MeshLambertMaterial({ color: 0x2f6a2a, flatShading: true })); c.position.set(Math.cos(i * 2) * .7, 3.8 + i * .5, Math.sin(i * 2) * .7); t.add(c); } return thing('tree', t, { at: [-2, -15], r: .6, top: 6 }); })();
+
+// ---------------- foraging: take what grows; it grows back
+const bag = {};
+const forage = [];
+function forageable(t, kind, regrow = 45) { t.forage = { kind, regrow, gone: 0 }; forage.push(t); }
+byWord.flower.forEach(t => forageable(t, 'flower', 40));
+byWord.mushroom.forEach(t => forageable(t, 'mushroom', 60));
+for (const [x, z] of [[sx(-5) - 4.5, -5], [sx(-8) - 5.5, -9], [sx(-4) + 4.5, -3.5], [sx(-11) + 5, -11], [sx(4) - 5, 6], [sx(-14) - 4, -14], [-4, -18], [-6, -19]]) {
+  const s = new THREE.Group(), m = LP.box(.9, .07, .07, 0x7a5a3a, 0, .05, 0, s); m.rotation.y = rnd(0, 3); LP.box(.25, .05, .05, 0x7a5a3a, .2, .05, .1, s).rotation.y = m.rotation.y + .7;
+  forageable(thing('stick', s, { at: [x, z], top: .3, hit: .5, hitY: .1 }), 'stick', 25);
+}
+for (const [dx, dy, dz] of [[1.2, 3.2, .8], [-1, 3.6, .9], [.4, 4.4, -1.2], [-1.3, 3.1, -.6], [.9, 4.8, .2]]) {
+  const m = new THREE.Group(); const f = LP.ball(.17, 0xe8c040, 0, 0, 0, m, 6, 5); f.scale.y = 1.3;
+  const t = thing('mango', m, { at: [mangoTree.root.position.x + dx, mangoTree.root.position.y + dy, mangoTree.root.position.z + dz], top: .3, hit: .35, hitY: 0 }); forageable(t, 'mango', 70); t.reach = 4.6;
+}
+const PIC = { flower: '🌸', mushroom: '🍄', stick: '🪵', mango: '🥭', honey: '🍯' };
+const countWord = n => word(['one', 'two', 'three', 'four', 'five'][n - 1] || 'five');
+const num = n => String(n).replace(/\d/g, d => LG.digits[d]);
+function nearForage() { let best = null, bd = 1e9; for (const t of forage) { if (t.forage.gone > 0) continue; const p = t.root.position, d = Math.hypot(p.x - player.x, p.z - player.z); if (d < (t.reach || 2.2) && d < bd) { bd = d; best = t; } } return best; }
+function take() {
+  const t = nearForage(); if (!t) return;
+  const k = t.forage.kind; bag[k] = (bag[k] || 0) + 1; t.forage.gone = t.forage.regrow; t.root.visible = false;
+  if (!known.has(k)) { known.add(k); for (const o of byWord[k]) o.fade = .001; updateCount(); }
+  const w = word(k) + ' ' + (bag[k] <= 5 ? countWord(bag[k]) : '');
+  showName(`${word(k)} ${num(bag[k])}`, heroRoot, new THREE.Vector3(0, 2.3, 0), false); say(w.trim());
+  bagUI(); questUI();
+}
+$('#take').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); take(); });
+addEventListener('keydown', e => { if (e.code === 'KeyF' && !making) take(); });
+function forageTick(dt) {
+  for (const t of forage) if (t.forage.gone > 0) { t.forage.gone -= dt; if (t.forage.gone <= 0) { t.root.visible = true; t.jig = 1; } }
+  const show = !making && !player.ride && !!nearForage(); const b = $('#take');
+  if (show !== b.classList.contains('show')) { b.classList.toggle('show', show); b.textContent = word('take'); }
+}
+// the bag
+$('#bagbtn').textContent = word('bag');
+$('#bagbtn').addEventListener('pointerdown', e => { e.stopPropagation(); say(word('bag')); $('#bag').classList.toggle('open'); bagUI(); });
+function bagUI() {
+  const el = $('#bagitems'); const ks = Object.keys(bag).filter(k => bag[k] > 0);
+  el.innerHTML = ks.length ? ks.map(k => `<button class="item" data-k="${k}"><span class="pic">${PIC[k] || '•'}</span><b lang="${LANG}">${word(k)}</b><i lang="${LANG}">${num(bag[k])}</i></button>`).join('') : '<span class="empty">…</span>';
+  el.querySelectorAll('.item').forEach(b => b.onpointerdown = e => { e.stopPropagation(); const k = b.dataset.k; say(word(k) + ' ' + (bag[k] <= 5 ? countWord(bag[k]) : '')); });
+  $('#bagbtn').dataset.n = ks.reduce((a, k) => a + bag[k], 0) || '';
+}
+
+// ---------------- people: they speak only Khmer. Pictures, pointing and jiggling things carry the meaning.
+const npcs = {};
+function npc(id, opts, at, face) {
+  const m = LP.person(opts); const t = thing(id, m.g, { at, r: .5, top: opts.small ? 1.5 : 2.1 }); t.root.rotation.y = face; t.npc = { id, m, anim: {}, home: face, point: null };
+  npcs[id] = t; return t;
+}
+npc('grandma', { female: true, top: 0x8a3a5a, bottom: 0x3a2a4a, robe: true, hair: 0xd8d8d0, skin: 0xa8734a, face: 2 }, [-6, -10], .8);
+npc('child', { small: true, top: 0x3a7ac8, bottom: 0x2a2a3a, hair: 0x14100c, skin: 0xb08058, face: 4 }, [sx(0) - 1.2, 0], Math.PI / 2);
+npcs.child.root.position.y = deckY(sx(0) - 1.2);
+// lines: words by language, pictures, what to point at
+const L = (km, lo, o = {}) => ({ km, lo, ...o });
+const LINES = {
+  gm_hello: [L('សួស្ដី !', 'ສະບາຍດີ !', { wave: 1 }), L('ខ្ញុំ ចង់ ផ្កា ។', 'ຂ້ອຍ ຢາກ ໄດ້ ດອກໄມ້ .', { pics: '🌸', point: 'flower' }), L('ផ្កា បី ។', 'ດອກໄມ້ ສາມ .', { pics: '🌸🌸🌸', big: '៣' })],
+  gm_wait: [L('ខ្ញុំ ចង់ ផ្កា បី ។', 'ຂ້ອຍ ຢາກ ໄດ້ ດອກໄມ້ ສາມ .', { pics: '🌸🌸🌸', point: 'flower' })],
+  gm_thanks: [L('ផ្កា ! អរគុណ !', 'ດອກໄມ້ ! ຂອບໃຈ !', { pics: '🌸🌸🌸', happy: 1 }), L('យក ស្វាយ ។', 'ເອົາ ໝາກມ່ວງ .', { pics: '🥭', give: 'mango' })],
+  gm_after: [L('ល្អ ណាស់ !', 'ດີ ຫຼາຍ !', { happy: 1 }), L('ស្វាយ !', 'ໝາກມ່ວງ !', { pics: '🥭', point: 'mango' })],
+  ch_hello: [L('សួស្ដី !', 'ສະບາຍດີ !', { wave: 1 }), L('មក លេង !', 'ມາ ຫຼິ້ນ !', { point: 'water', pics: '🌉' }), L('យក ឈើ ។', 'ເອົາ ໄມ້ .', { pics: '🪵', point: 'stick' })],
+  ch_ready: [L('ទម្លាក់ !', 'ຖິ້ມ !', { pics: '🪵⬇️', point: 'water' })],
+  ch_need: [L('យក ឈើ ។', 'ເອົາ ໄມ້ .', { pics: '🪵', point: 'stick' })],
+  ch_red: [L('ក្រហម ឈ្នះ !', 'ແດງ ຊະນະ !', { pics: '🟥🏆', sad: 1 }), L('ម្ដងទៀត !', 'ອີກ !', { pics: '🔁' })],
+  ch_blue: [L('ខៀវ ឈ្នះ !', 'ຟ້າ ຊະນະ !', { pics: '🟦🏆', happy: 1 }), L('ម្ដងទៀត !', 'ອີກ !', { pics: '🔁' })],
+};
+const Q = { flowers: 0, game: 0, wins: 0, losses: 0 };
+let talking = null;
+function talk(id, key, after) {
+  talking = { id, lines: LINES[key], i: 0, after }; showLine();
+}
+function lineText(l) { return LANG === 'lo' ? l.lo : l.km; }
+function sayLine(text) {
+  const words = text.split(' ').filter(w => !/^[!?.។]+$/.test(w));
+  if (mode === 'tts' && hasTTS) return speak(words.join(' '));
+  let i = 0; const next = () => { if (i < words.length) { const w = words[i++]; if (!playClip(w)) next(); } else AU.onended = null; }; AU.onended = next; next();
+}
+function showLine() {
+  hint('', true);
+  const T2 = talking, l = T2.lines[T2.i], who = npcs[T2.id], el = $('#talk');
+  el.classList.add('open');
+  el.querySelector('.who').textContent = word(T2.id); el.querySelector('.who').onpointerdown = e => { e.stopPropagation(); say(word(T2.id)); };
+  el.querySelector('.pics').textContent = (l.pics || '') + (l.big ? ' ' + l.big : '');
+  const box = el.querySelector('.line'); box.innerHTML = '';
+  for (const w of lineText(l).split(' ')) { const b = document.createElement('button'); b.className = 'tok' + (/^[!?.។]+$/.test(w) ? ' p' : ''); b.lang = LANG; b.textContent = w; const key = Object.keys(WORDS).find(k => word(k) === w); if (key && known.has(key)) b.classList.add('known');
+    b.onpointerdown = e => { e.stopPropagation(); say(w); if (key && !known.has(key)) { known.add(key); b.classList.add('known'); } }; box.appendChild(b); }
+  sayLine(lineText(l));
+  who.npc.point = l.point ? nearestOf(l.point, who) : null; who.npc.wave = l.wave ? 1.6 : 0; who.npc.happy = l.happy ? 1.4 : 0; who.npc.sad = l.sad ? 1.4 : 0;
+  if (who.npc.point) { const tgt = who.npc.point; tgt.jig = 1; setTimeout(() => { tgt.jig = 1; }, 700); }
+  if (l.give) { bag[l.give] = (bag[l.give] || 0) + 1; bagUI(); if (!known.has(l.give)) { known.add(l.give); updateCount(); } }
+}
+function nextLine() { if (!talking) return; talking.i++; if (talking.i >= talking.lines.length) { const a = talking.after; closeTalk(); a && a(); } else showLine(); }
+function closeTalk() { if (talking) { const w = npcs[talking.id]; w.npc.point = null; } talking = null; $('#talk').classList.remove('open'); }
+$('#talk').addEventListener('pointerdown', e => { e.stopPropagation(); nextLine(); });
+function nearestOf(key, from) { let b = null, bd = 1e9; for (const t of byWord[key] || []) { if (!t.root.visible) continue; const p = t.root.getWorldPosition(new THREE.Vector3()), d = p.distanceTo(from.root.position); if (d < bd) { bd = d; b = t; } } return b; }
+function talkTo(id) {
+  if (id === 'grandma') {
+    if (Q.flowers === 0) return talk('grandma', 'gm_hello', () => { Q.flowers = 1; questUI(); });
+    if (Q.flowers === 1) { if ((bag.flower || 0) >= 3) { bag.flower -= 3; bagUI(); return talk('grandma', 'gm_thanks', () => { Q.flowers = 2; questUI(); }); } return talk('grandma', 'gm_wait'); }
+    return talk('grandma', 'gm_after');
+  }
+  if (id === 'child') {
+    if (!Q.game) return talk('child', 'ch_hello', () => { Q.game = 1; questUI(); });
+    return talk('child', (bag.stick || 0) > 0 ? 'ch_ready' : 'ch_need');
+  }
+}
+function npcTick(dt, t) {
+  for (const n of Object.values(npcs)) {
+    const N = n.npc, m = N.m, near = Math.hypot(n.root.position.x - player.x, n.root.position.z - player.z) < 7;
+    // face you when you're near, or what they point at
+    const tgt = N.point ? N.point.root.getWorldPosition(new THREE.Vector3()) : near ? new THREE.Vector3(player.x, 0, player.z) : null;
+    const want = tgt ? Math.atan2(tgt.x - n.root.position.x, tgt.z - n.root.position.z) : N.home;
+    let d = want - n.root.rotation.y; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; n.root.rotation.y += d * Math.min(1, dt * 5);
+    LP.animLimbs(m, 0, dt, N.anim);
+    if (N.point) m.arms[1].rotation.x = -1.5;
+    if (N.wave > 0) { N.wave -= dt; m.arms[1].rotation.x = -2.6; m.arms[1].rotation.z = Math.sin(t * 12) * .4; } else m.arms[1].rotation.z = 0;
+    if (N.happy > 0) { N.happy -= dt; m.g.position.y = Math.abs(Math.sin(t * 10)) * .25; m.arms.forEach(a => a.rotation.x = -2.8); } else if (N.sad > 0) { N.sad -= dt; m.head.rotation.x = .4; } else { m.g.position.y = 0; m.head.rotation.x = 0; }
+  }
+  if (talking && Math.hypot(npcs[talking.id].root.position.x - player.x, npcs[talking.id].root.position.z - player.z) > 9) closeTalk();
+}
+// what you're doing for people
+function questUI() {
+  const q = []; if (Q.flowers === 1) q.push(`<span class="q">🌸 <b lang="${LANG}">${num(Math.min(3, bag.flower || 0))}/${num(3)}</b></span>`); if (Q.flowers === 2) q.push('<span class="q done">🌸 ✓</span>');
+  if (Q.game) q.push(`<span class="q">🟥 <b lang="${LANG}">${num(Q.wins)}</b> · 🟦 <b lang="${LANG}">${num(Q.losses)}</b></span>`);
+  $('#quests').innerHTML = q.join(''); $('#quests').style.display = q.length ? '' : 'none';
+}
+
+// ---------------- poohsticks: drop a stick on the upstream side, see whose comes out first
+let race = null;
+function stickMesh(c) { const g = new THREE.Group(); LP.box(.7, .07, .07, 0x7a5a3a, 0, 0, 0, g); LP.box(.12, .1, .1, c, .3, .04, 0, g); scene.add(g); return g; }
+function canDrop() { return Q.game && !race && (bag.stick || 0) > 0 && onBridge(player.x, player.z) && !player.ride; }
+function dropSticks() {
+  if (!canDrop()) return;
+  bag.stick--; bagUI(); say(word('drop'));
+  const mk = (c, x, who) => ({ g: stickMesh(c), x, z: -1.6, y: deckY(x) - .2, vy: 0, sp: rnd(.8, 1.25), who, c });
+  race = { sticks: [mk(0xd8302a, sx(0) + .6, 'me'), mk(0x2a5ad8, sx(0) - .6, 'child')], t: 0, done: false };
+  npcs.child.npc.wave = .6;
+  setTimeout(() => { if (race) { showName(word('red'), race.sticks[0].g, new THREE.Vector3(0, .5, 0), !known.has('red')); say(word('red')); known.add('red'); } }, 700);
+  setTimeout(() => { if (race) { showName(word('blue'), race.sticks[1].g, new THREE.Vector3(0, .5, 0), !known.has('blue')); say(word('blue')); known.add('blue'); } }, 1800);
+  updateCount();
+}
+$('#drop').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); dropSticks(); });
+function raceTick(dt, T) {
+  const b = $('#drop'), show = canDrop(); if (show !== b.classList.contains('show')) { b.classList.toggle('show', show); b.textContent = word('drop'); }
+  if (!race) return;
+  race.t += dt;
+  for (const s of race.sticks) {
+    const water = wy(s.z);
+    if (s.y > water) { s.vy -= 14 * dt; s.y = Math.max(water, s.y + s.vy * dt); }
+    else { s.y = water + Math.sin(T * 3 + s.x) * .03; s.sp += rnd(-.4, .4) * dt; s.sp = clamp(s.sp, .6, 1.4); s.z += FLOW * s.sp * dt; s.x += (sx(s.z) + (s.who === 'me' ? .6 : -.6) - s.x) * dt * .5; }
+    s.g.position.set(s.x, s.y, s.z); s.g.rotation.y = Math.sin(T + s.x) * .3;
+  }
+  const win = race.sticks.find(s => s.z > 9);
+  if (win && !race.done) {
+    race.done = true; if (win.who === 'me') Q.wins++; else Q.losses++; questUI();
+    const g = race.sticks.map(s => s.g); setTimeout(() => g.forEach(x => scene.remove(x)), 6000);
+    talk('child', win.who === 'me' ? 'ch_red' : 'ch_blue');
+    setTimeout(() => { race = null; }, 1500);
+  }
+}
 
 // ---------------- you: made in the creator, seen from behind. Plain clothes: better ones are for buying later.
 const SKINS = [0xf8dcc0, 0xf0c8a0, 0xe0b088, 0xc89868, 0xb08050, 0x946640, 0x74502e, 0x553820];
@@ -287,8 +467,10 @@ function tap(hit) {
   say(w);
   if (first) { known.add(t.key); for (const o of byWord[t.key]) o.fade = .001; updateCount(); }
   hint('');
+  if (t.npc && Math.hypot(t.root.position.x - player.x, t.root.position.z - player.z) < 8 && !talking) setTimeout(() => talkTo(t.npc.id), 700);
 }
 function tapPart(hit) {
+  if (!making) { const w = word('me'); showName(w, hero.head, new THREE.Vector3(0, .4, 0), !known.has('me')); say(w); if (!known.has('me')) { known.add('me'); updateCount(); } return; }
   const k = hit.part, w = word(k), first = !known.has(k);
   showName(w, hit.obj, new THREE.Vector3(), first); say(w);
   if (first) { known.add(k); updateCount(); }
@@ -473,13 +655,18 @@ renderer.domElement.addEventListener('pointerup', endLook); renderer.domElement.
 // what's under you, and what stops you: hills underfoot; stones, stumps, the chair and the crag top to stand on; the cliffs
 function floorAt(x, z, y) {
   let f = H(x, z);
+  if (onBridge(x, z) && y >= deckY(x) - .5) f = Math.max(f, deckY(x));
   for (const c of circles) if (c.stand != null) { const p = c.root.position; if (Math.hypot(x - p.x, z - p.z) < c.r + .1) { const top = p.y + c.stand; if (y >= top - .35) f = Math.max(f, top); } }
   const a = Math.atan2(z - CRAG.z, x - CRAG.x); if (Math.hypot(x - CRAG.x, z - CRAG.z) < cragR(a) && y >= CRAG.top - .5) f = Math.max(f, CRAG.top);
   return f;
 }
 function blocked(x, z, y) {
   const me_r = player.ride ? .8 : .3;
-  for (const c of circles) { if (c === boat || c === player.ride) continue; const p = c.root.position; if (Math.hypot(x - p.x, z - p.z) < c.r + me_r) { if (c.stand != null && y >= p.y + c.stand - .35) continue; return true; } }
+  for (const c of circles) { if (c === boat || c === player.ride || (c.root.visible === false)) continue; const p = c.root.position, dn = Math.hypot(x - p.x, z - p.z); if (dn < c.r + me_r) {
+    if (c.stand != null && y >= p.y + c.stand - .35) continue;
+    if (y >= p.y + (c.h ?? c.top ?? 99) * (c.root.scale ? c.root.scale.y : 1)) continue; // flying over it
+    if (dn >= Math.hypot(player.x - p.x, player.z - p.z)) continue; // stepping out of it
+    return true; } }
   const a = Math.atan2(z - CRAG.z, x - CRAG.x); if (Math.hypot(x - CRAG.x, z - CRAG.z) < cragR(a) + .35 && y < CRAG.top - .5) return true;
   return Math.hypot(x, z) > ringR(Math.atan2(z, x)) - 1;
 }
@@ -545,6 +732,7 @@ function frame(now) {
   skyKite.root.position.y = 26 + Math.sin(T * .7) * 1.2; skyKite.obj.rotation.z = Math.sin(T * .9) * .2;
   pond.obj.material.map.offset.set(T * .02, T * .01);
   if (hintT > 0) { hintT -= dt; if (hintT <= 0) $('#hint').style.opacity = 0; }
+  forageTick(dt); npcTick(dt, T); raceTick(dt, T); stream.obj.material.map.offset.set(0, -T * .28);
   cardsTick(dt);
   renderer.render(scene, camera);
 }
@@ -552,4 +740,4 @@ updateCount(); voiceStatus();
 let hadMe = false; try { hadMe = !!localStorage.getItem('proto-me2'); } catch (e) { }
 if (!hadMe) openMaker(); else hint('Tap anything to learn its name');
 requestAnimationFrame(frame);
-window.__proto = { horse, mount, get ride() { return player.ride; }, camera, things, tap, pick, known, player, byWord, say, jump, H, openMaker, closeMaker, selectTab, get me() { return me; }, get tab() { return tab; }, cycleVoice, get mode() { return mode; }, CLIPS, get voice() { return voice; }, get making() { return making; }, proxies: () => proxies, CRAG, HILL, glider };
+window.__proto = { bag, Q, npcs, talkTo, nextLine, get talking() { return talking; }, take, nearForage, dropSticks, get race() { return race; }, sx, BR, deckY, onBridge, forage, horse, mount, get ride() { return player.ride; }, camera, things, tap, pick, known, player, byWord, say, jump, H, openMaker, closeMaker, selectTab, get me() { return me; }, get tab() { return tab; }, cycleVoice, get mode() { return mode; }, CLIPS, get voice() { return voice; }, get making() { return making; }, proxies: () => proxies, CRAG, HILL, glider };

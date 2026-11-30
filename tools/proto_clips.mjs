@@ -14,7 +14,7 @@ for (const [lang, i] of [['km', 0], ['lo', 1]]) {
   const LG = LANGS[lang];
   const P = await peakAudio({ ...LG.peak, sources: [V] });
   const out = {}, miss = [];
-  for (const w of new Set(Object.values(WORDS).map(x => x[i]))) {
+  for (const w of new Set(Object.values(WORDS).map(x => x[i]).filter(Boolean))) {
     const pref = P.speakers.find(s => P.who(w).includes(s)) || '';
     const s = P.samples(w, pref); if (!s) { miss.push(w); continue; }
     const f = path.join(tmp, 'w.wav'), m = path.join(tmp, 'w.mp3'); fs.writeFileSync(f, wav(s));
